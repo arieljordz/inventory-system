@@ -22,29 +22,39 @@ export const validateComponents = async (components) => {
     return [];
   }
 
-  const validComponents = [];
-
+  // Normalize entries and drop malformed ones
+  const candidates = [];
   for (const comp of parsed) {
     if (!comp?.item || !comp?.qty) continue;
 
-    // ✅ Normalize comp.item (string or {_id: "123"})
-    let itemId = comp.item;
-    if (typeof itemId === "object" && itemId._id) {
-      itemId = itemId._id;
-    }
+    // comp.item may be an id string or { _id: "..." }
+    const itemId =
+      typeof comp.item === "object" && comp.item._id ? comp.item._id : comp.item;
 
     if (!mongoose.Types.ObjectId.isValid(itemId)) {
       console.warn(`Invalid ObjectId: ${itemId}`);
       continue;
     }
+    candidates.push({ itemId: String(itemId), qty: comp.qty });
+  }
 
-    const itemDoc = await Item.findById(itemId);
-    if (!itemDoc) {
+  if (candidates.length === 0) return [];
+
+  // ✅ One query for all components instead of one per component
+  const existing = await Item.find(
+    { _id: { $in: candidates.map((c) => c.itemId) } },
+    { _id: 1 }
+  ).lean();
+  const idMap = new Map(existing.map((doc) => [String(doc._id), doc._id]));
+
+  const validComponents = [];
+  for (const { itemId, qty } of candidates) {
+    const id = idMap.get(itemId);
+    if (!id) {
       console.warn(`Item not found: ${itemId}`);
       continue;
     }
-
-    validComponents.push({ item: itemDoc._id, qty: comp.qty });
+    validComponents.push({ item: id, qty });
   }
 
   return validComponents;

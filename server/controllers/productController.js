@@ -1,4 +1,5 @@
 import moment from "moment-timezone";
+import ExcelJS from "exceljs";
 import Product from "../models/Product.js";
 import Item from "../models/Item.js";
 import InventoryDetail from "../models/InventoryDetail.js";
@@ -6,13 +7,31 @@ import { StatusEnum, MovementTypeEnum } from "../enums/enums.js";
 import cloudinary from "../config/cloudinary.js";
 import { generateSKU } from "../utils/skuGenerator.js";
 import { logAudit } from "../utils/auditLogger.js";
-import {
-  normalizeString,
-  escapeRegex,
-  normalizeText,
-} from "../utils/commonUtils.js";
-import ExcelJS from "exceljs";
+import { normalizeString, normalizeText } from "../utils/commonUtils.js";
 import { validateComponents } from "../utils/itemUtils.js";
+import {
+  auditContext,
+  getPagination,
+  buildSearchRegexes,
+  getTodayRange,
+  sumMovementsByType,
+  countAndSumQuantity,
+} from "../utils/requestUtils.js";
+
+const REQUIRED_UPDATE_FIELDS = ["name", "price", "description"];
+
+// Record an initial-stock IN movement for a newly created product
+const createInitialStock = (product, remarks) =>
+  InventoryDetail.create({
+    product: product._id,
+    order: null,
+    movementType: MovementTypeEnum.IN,
+    quantity: product.quantity,
+    remarks,
+    status: product.status,
+    courier: "",
+    platform: "",
+  });
 
 export const addProduct = async (req, res) => {
   try {
@@ -31,33 +50,21 @@ export const addProduct = async (req, res) => {
     } = req.body;
 
     // ✅ Ensure variant is "Default" if null, undefined, or empty string
-    if (!variant || variant.trim() === "") {
-      variant = "Default";
-    }
+    if (!variant || variant.trim() === "") variant = "Default";
 
-    // Normalize fields
     const normalizedName = normalizeString(normalizeText(name));
     const normalizedVariant = normalizeString(normalizeText(variant));
 
-    // Check for duplicate product
-    const existingProduct = await Product.findOne({
-      normalizedName,
-      normalizedVariant,
-    });
+    // Duplicate check and component validation are independent → run together
+    const [existingProduct, validComponents] = await Promise.all([
+      Product.exists({ normalizedName, normalizedVariant }),
+      validateComponents(components),
+    ]);
     if (existingProduct) {
       return res.status(400).json({ message: "Product already exists" });
     }
 
-    // Generate SKU
-    const sku = generateSKU({ name, category, variant });
-
-    let newComponents = components;
-
-    // Validate components
-    const validComponents = await validateComponents(newComponents);
-
-    // Create product
-    const newProduct = new Product({
+    const savedProduct = await Product.create({
       name,
       price,
       description,
@@ -68,37 +75,25 @@ export const addProduct = async (req, res) => {
       status,
       variant,
       type,
-      sku,
+      sku: generateSKU({ name, category, variant }),
       components: validComponents,
     });
 
-    const savedProduct = await newProduct.save();
-
-    // Create initial inventory record
-    if (quantity > 0) {
-      await InventoryDetail.create({
-        product: savedProduct._id,
-        order: null,
-        movementType: MovementTypeEnum.IN,
-        quantity,
-        remarks: type === "bundle" ? "Initial bundle stock" : "Initial stock",
-        status: savedProduct.status,
-        courier: "",
-        platform: "",
-      });
-    }
-
-    // Audit log
-    await logAudit({
-      action: "CREATE_PRODUCT",
-      user: req.user?._id,
-      description: `Added new product: ${name}, variant: ${variant}`,
-      collectionName: "Product",
-      documentId: savedProduct._id,
-      after: savedProduct.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-    });
+    await Promise.all([
+      quantity > 0 &&
+        createInitialStock(
+          savedProduct,
+          type === "bundle" ? "Initial bundle stock" : "Initial stock"
+        ),
+      logAudit({
+        ...auditContext(req),
+        action: "CREATE_PRODUCT",
+        description: `Added new product: ${name}, variant: ${variant}`,
+        collectionName: "Product",
+        documentId: savedProduct._id,
+        after: savedProduct.toObject(),
+      }),
+    ]);
 
     res.status(201).json(savedProduct);
   } catch (error) {
@@ -109,40 +104,31 @@ export const addProduct = async (req, res) => {
 
 export const getProducts = async (req, res) => {
   try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit) || 5, 1), 100);
-    const search = normalizeText((req.query.search || "").trim());
+    const { page, limit, skip } = getPagination(req.query, 5);
+    const { search, rawRegex, normalizedRegex } = buildSearchRegexes(req.query.search);
 
-    const normalizedSearch = normalizeString(search);
-    const safeRegex = new RegExp(escapeRegex(normalizedSearch), "i");
-    const rawSafeRegex = new RegExp(escapeRegex(search), "i");
-
-    // 🔍 Build search query
     const query = search
       ? {
           $or: [
-            { normalizedName: safeRegex },
-            { normalizedVariant: safeRegex },
-            { sku: rawSafeRegex },
-            { description: rawSafeRegex },
+            { normalizedName: normalizedRegex },
+            { normalizedVariant: normalizedRegex },
+            { sku: rawRegex },
+            { description: rawRegex },
           ],
         }
       : {};
 
-    const skip = (page - 1) * limit;
-
-    // ✅ Fetch products with pagination
     const [products, totalProducts] = await Promise.all([
       Product.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        // 👇 populate bundle components
         .populate({
           path: "components.item",
           model: Item,
-          select: "name variant price unit category", // only return needed fields
-        }),
+          select: "name variant price unit category",
+        })
+        .lean(),
       Product.countDocuments(query),
     ]);
 
@@ -161,7 +147,7 @@ export const getProducts = async (req, res) => {
 
 export const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id).lean();
     if (!product) return res.status(404).json({ message: "Product not found" });
 
     res.status(200).json(product);
@@ -174,57 +160,44 @@ export const getProductById = async (req, res) => {
 export const updateProduct = async (req, res) => {
   try {
     const productId = req.params.id;
-
-    const product = await Product.findById(productId);
-    if (!product) return res.status(404).json({ message: "Product not found" });
-
     const { sku, quantity, components = [], ...updateFields } = req.body;
 
-    // console.log("components from req.body:", components);
-    // Handle SKU change
-    if (sku && sku !== product.sku) {
-      const existing = await Product.findOne({ sku, _id: { $ne: productId } });
-      if (existing)
-        return res.status(400).json({ message: "SKU already exists" });
-      updateFields.sku = sku;
+    // Validate required fields (previously the loop's `return` did not stop the
+    // handler, so the update still ran after sending a 400)
+    const missing = REQUIRED_UPDATE_FIELDS.find(
+      (field) => field in updateFields && !updateFields[field]
+    );
+    if (missing) {
+      return res.status(400).json({ message: `${missing} is required` });
     }
 
-    // Validate required fields
-    ["name", "price", "description"].forEach((field) => {
-      if (field in updateFields && !updateFields[field]) {
-        return res.status(400).json({ message: `${field} is required` });
-      }
-    });
+    const product = await Product.findById(productId).lean();
+    if (!product) return res.status(404).json({ message: "Product not found" });
 
-    let newComponents = components;
-
-    // Validate components
-    const validComponents = await validateComponents(newComponents);
+    const skuChanged = sku && sku !== product.sku;
+    const [skuTaken, validComponents] = await Promise.all([
+      skuChanged ? Product.exists({ sku, _id: { $ne: productId } }) : null,
+      validateComponents(components),
+    ]);
+    if (skuTaken) return res.status(400).json({ message: "SKU already exists" });
+    if (skuChanged) updateFields.sku = sku;
 
     updateFields.components = validComponents;
     if (quantity !== undefined) updateFields.quantity = quantity;
 
-    // console.log("updateFields:", updateFields);
-    const updatedProduct = await Product.findByIdAndUpdate(
-      productId,
-      updateFields,
-      {
-        new: true,
-        runValidators: true,
-      }
-    );
+    const updatedProduct = await Product.findByIdAndUpdate(productId, updateFields, {
+      new: true,
+      runValidators: true,
+    });
 
-    // Log audit
     await logAudit({
+      ...auditContext(req),
       action: "UPDATE_PRODUCT",
-      user: req.user?._id,
       description: `Updated product: ${updatedProduct.name}, variant: ${updatedProduct.variant}`,
       collectionName: "Product",
       documentId: updatedProduct._id,
-      before: product.toObject(),
+      before: product,
       after: updatedProduct.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
     res.status(200).json(updatedProduct);
@@ -236,33 +209,29 @@ export const updateProduct = async (req, res) => {
 
 export const deleteProduct = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id).lean();
     if (!product) {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    // Delete image from Cloudinary if it exists
+    // Remove the image first so a Cloudinary failure leaves the product intact
     if (product.imageId) {
       await cloudinary.uploader.destroy(product.imageId);
     }
 
-    // Delete the product
-    await Product.deleteOne({ _id: req.params.id });
+    await Promise.all([
+      Product.deleteOne({ _id: product._id }),
+      InventoryDetail.deleteMany({ product: product._id }),
+    ]);
 
-    // Optional: Delete related inventory details
-    await InventoryDetail.deleteMany({ product: req.params.id });
-
-    // ✅ Log audit
     await logAudit({
+      ...auditContext(req),
       action: "DELETE_PRODUCT",
-      user: req.user?._id,
       description: `Deleted product: ${product.name}, variant: ${product.variant}`,
       collectionName: "Product",
       documentId: product._id,
-      before: product.toObject(),
+      before: product,
       after: null,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
     res.status(200).json({ message: "Product deleted successfully" });
@@ -275,9 +244,9 @@ export const deleteProduct = async (req, res) => {
 export const restockProduct = async (req, res) => {
   try {
     const { productId } = req.params;
-    let { quantity, remarks = "Restock" } = req.body;
+    const { remarks = "Restock" } = req.body;
+    const quantity = parseInt(req.body.quantity, 10);
 
-    quantity = parseInt(quantity, 10);
     if (!quantity || quantity <= 0) {
       return res
         .status(400)
@@ -291,37 +260,30 @@ export const restockProduct = async (req, res) => {
 
     const before = product.toObject();
 
-    // Update quantity
     product.quantity += quantity;
-
-    // Update status if quantity >= 1
     if (product.quantity >= 1 && product.status !== StatusEnum.AVAILABLE) {
       product.status = StatusEnum.AVAILABLE;
     }
-
     await product.save();
 
-    // Log the restock
-    await InventoryDetail.create({
-      product: product._id,
-      movementType: MovementTypeEnum.IN,
-      quantity,
-      remarks,
-      status: StatusEnum.AVAILABLE,
-    });
-
-    // ✅ Log audit
-    await logAudit({
-      action: "RESTOCK_PRODUCT",
-      user: req.user?._id,
-      description: `Restocked product: ${product.name}, quantity: ${quantity}, variant: ${product.variant}`,
-      collectionName: "Product",
-      documentId: product._id,
-      before,
-      after: product.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-    });
+    await Promise.all([
+      InventoryDetail.create({
+        product: product._id,
+        movementType: MovementTypeEnum.IN,
+        quantity,
+        remarks,
+        status: StatusEnum.AVAILABLE,
+      }),
+      logAudit({
+        ...auditContext(req),
+        action: "RESTOCK_PRODUCT",
+        description: `Restocked product: ${product.name}, quantity: ${quantity}, variant: ${product.variant}`,
+        collectionName: "Product",
+        documentId: product._id,
+        before,
+        after: product.toObject(),
+      }),
+    ]);
 
     res.status(200).json({ message: "Product restocked", product });
   } catch (error) {
@@ -329,6 +291,12 @@ export const restockProduct = async (req, res) => {
     res.status(500).json({ message: "Server error" });
   }
 };
+
+// Column order matches exportProducts
+const IMPORT_COLUMNS = [
+  "name", "variant", "sku", "category", "unit", "supplier", "location",
+  "quantity", "price", "status", "description",
+];
 
 export const importProducts = async (req, res) => {
   try {
@@ -339,113 +307,73 @@ export const importProducts = async (req, res) => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(req.file.buffer);
 
-    // Assuming exported file uses "Products" sheet
     const worksheet = workbook.getWorksheet("Products");
     if (!worksheet) {
       return res.status(400).json({ message: 'Sheet "Products" not found' });
     }
 
-    const results = { imported: [], skipped: [] };
-
-    // Iterate rows, skip header row (first row)
-    worksheet.eachRow({ includeEmpty: false }, async (row, rowNumber) => {
-      if (rowNumber === 1) return; // skip header
-
-      // Map columns according to your export
-      const [
-        name,
-        variant,
-        sku,
-        category,
-        unit,
-        supplier,
-        location,
-        quantity,
-        price,
-        status,
-        description,
-        createdAt,
-        updatedAt,
-      ] = row.values.slice(1); // slice(1) because ExcelJS rows are 1-based with first element empty
-
-      const normalizedName = normalizeString(normalizeText(name || ""));
-      const normalizedVariant = normalizeString(
-        normalizeText(variant || "Default")
-      );
-      const normalizedSku = normalizeString(normalizeText(sku || ""));
-      const normalizedDescription = normalizeString(
-        normalizeText(description || "")
-      );
-
-      // Validation
-      if (!name || !sku || isNaN(price)) {
-        results.skipped.push({
-          name: name || "N/A",
-          reason: "Invalid row data",
-        });
-        return;
-      }
-
-      // Check duplicates
-      const existingProduct = await Product.findOne({
-        normalizedName,
-        normalizedVariant,
-        normalizedSku,
-      });
-      if (existingProduct) {
-        results.skipped.push({ name, reason: "Product already exists" });
-        return;
-      }
-
-      // Create product
-      const product = new Product({
-        name,
-        variant: variant || "Default",
-        sku,
-        category: category || "",
-        unit: unit || "pcs",
-        supplier: supplier || "",
-        location: location || "Main Warehouse",
-        quantity: parseInt(quantity) || 0,
-        price: parseFloat(price),
-        status: status || "AVAILABLE",
-        description: description || "",
-        normalizedName,
-        normalizedVariant,
-        normalizedSku,
-        normalizedDescription,
-      });
-
-      const savedProduct = await product.save();
-      results.imported.push(savedProduct);
-
-      // Add initial inventory if quantity > 0
-      if (savedProduct.quantity > 0) {
-        await InventoryDetail.create({
-          product: savedProduct._id,
-          order: null,
-          movementType: MovementTypeEnum.IN,
-          quantity: savedProduct.quantity,
-          remarks: "Initial stock - imported",
-          status: savedProduct.status,
-          courier: "",
-          platform: "",
-        });
-      }
-
-      // Audit log
-      await logAudit({
-        action: "IMPORT_PRODUCT",
-        user: req.user?._id || null,
-        description: `Imported product via Excel: ${name}`,
-        collectionName: "Product",
-        documentId: savedProduct._id,
-        before: null,
-        after: savedProduct.toObject(),
-        ip: req.ip,
-        userAgent: req.headers["user-agent"],
-      });
+    // Read rows first. The old version used an async eachRow callback, so the
+    // response was sent before any row was processed (summary always 0).
+    const rows = [];
+    worksheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+      if (rowNumber === 1) return; // header
+      const values = row.values.slice(1); // ExcelJS rows are 1-based
+      rows.push(Object.fromEntries(IMPORT_COLUMNS.map((key, i) => [key, values[i]])));
     });
+
+    const results = { imported: [], skipped: [] };
+    const audit = auditContext(req);
+
+    for (const r of rows) {
+      const { name, variant, sku, category, unit, supplier, location, quantity, price, status, description } = r;
+
+      if (!name || !sku || isNaN(price)) {
+        results.skipped.push({ name: name || "N/A", reason: "Invalid row data" });
+        continue;
+      }
+
+      try {
+        const normalizedName = normalizeString(normalizeText(String(name)));
+        const normalizedVariant = normalizeString(normalizeText(String(variant || "Default")));
+        const normalizedSku = normalizeString(normalizeText(String(sku)));
+
+        if (await Product.exists({ normalizedName, normalizedVariant, normalizedSku })) {
+          results.skipped.push({ name, reason: "Product already exists" });
+          continue;
+        }
+
+        const savedProduct = await Product.create({
+          name,
+          variant: variant || "Default",
+          sku,
+          category: category || "",
+          unit: unit || "pcs",
+          supplier: supplier || "",
+          location: location || "Main Warehouse",
+          quantity: parseInt(quantity) || 0,
+          price: parseFloat(price),
+          status: status || "AVAILABLE",
+          description: description || "",
+        });
+        results.imported.push(savedProduct);
+
+        await Promise.all([
+          savedProduct.quantity > 0 &&
+            createInitialStock(savedProduct, "Initial stock - imported"),
+          logAudit({
+            ...audit,
+            action: "IMPORT_PRODUCT",
+            description: `Imported product via Excel: ${name}`,
+            collectionName: "Product",
+            documentId: savedProduct._id,
+            before: null,
+            after: savedProduct.toObject(),
+          }),
+        ]);
+      } catch (rowError) {
+        results.skipped.push({ name, reason: rowError.message });
+      }
+    }
 
     res.status(200).json({
       message: "Product import completed",
@@ -457,9 +385,7 @@ export const importProducts = async (req, res) => {
     });
   } catch (error) {
     console.error("Import Products Error:", error);
-    res
-      .status(500)
-      .json({ message: error.message || "Failed to import products" });
+    res.status(500).json({ message: error.message || "Failed to import products" });
   }
 };
 
@@ -470,7 +396,6 @@ export const exportProducts = async (req, res) => {
     const workbook = new ExcelJS.Workbook();
     const worksheet = workbook.addWorksheet("Products");
 
-    // Columns
     worksheet.columns = [
       { header: "Name", key: "name", width: 30 },
       { header: "Variant", key: "variant", width: 20 },
@@ -487,7 +412,6 @@ export const exportProducts = async (req, res) => {
       { header: "Updated At", key: "updatedAt", width: 20 },
     ];
 
-    // Header style & wrap text
     worksheet.getRow(1).font = { bold: true };
     ["name", "variant", "description"].forEach((col) => {
       worksheet.getColumn(col).alignment = { wrapText: true };
@@ -496,7 +420,6 @@ export const exportProducts = async (req, res) => {
       worksheet.getColumn(col).numFmt = "yyyy-mm-dd hh:mm:ss";
     });
 
-    // Add rows
     products.forEach((p) => {
       worksheet.addRow({
         ...p,
@@ -505,7 +428,6 @@ export const exportProducts = async (req, res) => {
       });
     });
 
-    // Response headers
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -522,39 +444,21 @@ export const exportProducts = async (req, res) => {
 
 export const getInventoryStats = async (req, res) => {
   try {
-    const startOfDay = moment.tz("Asia/Manila").startOf("day").toDate();
-    const endOfDay = moment.tz("Asia/Manila").endOf("day").toDate();
+    const { start, end } = getTodayRange(moment);
 
-    // 🔹 Products that are currently available
-    const availableProducts = await Product.find({
-      status: StatusEnum.AVAILABLE,
-    });
-    const availableProductCount = availableProducts.length;
-
-    // 🔹 Total available product quantity
-    const totalAvailableQuantity = availableProducts.reduce(
-      (sum, product) => sum + (product.quantity || 0),
-      0
-    );
-
-    // 🔹 Movements today (IN/OUT)
-    const todaysMovements = await InventoryDetail.find({
-      createdAt: { $gte: startOfDay, $lte: endOfDay },
-    });
-
-    const totalInToday = todaysMovements
-      .filter((m) => m.movementType === "IN")
-      .reduce((sum, m) => sum + m.quantity, 0);
-
-    const totalOutToday = todaysMovements
-      .filter((m) => m.movementType === "OUT")
-      .reduce((sum, m) => sum + m.quantity, 0);
+    // Sum in the database instead of loading every product/movement into memory
+    const [available, movements] = await Promise.all([
+      countAndSumQuantity(Product, { status: StatusEnum.AVAILABLE }),
+      sumMovementsByType(InventoryDetail, "movementType", {
+        createdAt: { $gte: start, $lte: end },
+      }),
+    ]);
 
     res.json({
-      availableProductCount,
-      totalAvailableQuantity,
-      totalInToday,
-      totalOutToday,
+      availableProductCount: available.count,
+      totalAvailableQuantity: available.quantity,
+      totalInToday: movements.IN,
+      totalOutToday: movements.OUT,
     });
   } catch (error) {
     console.error("Error getting inventory stats:", error);

@@ -62,4 +62,8 @@ itemMovementSchema.pre("save", function (next) {
   next();
 });
 
+// Per-item lookups (reprice/delete) and today's stats
+itemMovementSchema.index({ item: 1 });
+itemMovementSchema.index({ createdAt: 1 });
+
 export default mongoose.model("ItemMovement", itemMovementSchema);

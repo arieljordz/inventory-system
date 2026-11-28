@@ -44,4 +44,8 @@ const inventoryDetailSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Per-product lookups (delete) and today's stats
+inventoryDetailSchema.index({ product: 1 });
+inventoryDetailSchema.index({ createdAt: 1 });
+
 export default mongoose.model("InventoryDetail", inventoryDetailSchema);
