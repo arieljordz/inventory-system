@@ -1,8 +1,7 @@
 import React, { useState, useEffect, Fragment } from "react";
 import { toast } from "react-toastify";
-import Swal from "sweetalert2";
-import { useSpinner } from "../../context/SpinnerContext";
 import PaginationControls from "../../components/PaginationControls";
+import SettingsCleanupModal from "./SettingsCleanupModal";
 import {
   getCollections,
   getCleanupDateFields,
@@ -19,9 +18,6 @@ const USEFUL_FIELDS = [
   "sku", "buyerName", "email", "type", "movementType", "quantity", "collectionName",
   "platform", "totalAmount", "price", "key", "reference",
 ];
-
-const escapeHtml = (text = "") =>
-  String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const errorMessage = (err, fallback) =>
   err.response?.data?.error || err.response?.data?.message || fallback;
@@ -50,8 +46,6 @@ const pickColumns = (records, dateField) => {
 };
 
 const SettingsCleanup = () => {
-  const { showSpinner, hideSpinner } = useSpinner();
-
   // Criteria form
   const [collections, setCollections] = useState([]);
   const [collection, setCollection] = useState("");
@@ -67,6 +61,10 @@ const SettingsCleanup = () => {
   const [preview, setPreview] = useState(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [expanded, setExpanded] = useState(null);
+
+  // Cleanup modal. `target` is the preview being deleted, frozen when the
+  // modal opens so a background refresh can't change what is shown/sent.
+  const [modal, setModal] = useState({ show: false, stage: "confirm", target: null, result: null, error: "" });
 
   useEffect(() => {
     getCollections()
@@ -145,48 +143,31 @@ const SettingsCleanup = () => {
     runPreview(currentCriteria(), 1);
   };
 
-  const handleExecute = async () => {
+  const openCleanupModal = () => {
     if (!preview?.previewToken || preview.totalCount === 0) return;
-    const { criteria, totalCount } = preview;
+    setModal({ show: true, stage: "confirm", target: preview, result: null, error: "" });
+  };
 
-    const confirm = await Swal.fire({
-      icon: "warning",
-      title: "Permanently delete records?",
-      html: `
-        <table class="table table-sm text-left mb-3">
-          <tr><th>Collection</th><td><code>${escapeHtml(criteria.collection)}</code></td></tr>
-          <tr><th>Filter</th><td>${escapeHtml(describe(criteria))}</td></tr>
-          <tr><th>Records</th><td><strong class="text-danger">${totalCount.toLocaleString()}</strong></td></tr>
-        </table>
-        <p class="mb-1">This <strong>cannot be undone</strong>. Consider taking a backup in <em>System Backups</em> first.</p>
-        <p class="mt-3 mb-0">Type <strong>DELETE</strong> to confirm.</p>`,
-      input: "text",
-      inputPlaceholder: "DELETE",
-      showCancelButton: true,
-      confirmButtonText: `Delete ${totalCount.toLocaleString()} record(s)`,
-      confirmButtonColor: "#d33",
-      cancelButtonColor: "#6c757d",
-      inputValidator: (value) => (value !== "DELETE" ? "Type DELETE to confirm" : undefined),
-    });
-    if (!confirm.isConfirmed) return;
+  const closeCleanupModal = () => {
+    if (modal.stage === "deleting") return;
+    setModal((m) => ({ ...m, show: false }));
+  };
 
+  const handleExecute = async () => {
+    const target = modal.target;
+    if (!target) return;
+
+    setModal((m) => ({ ...m, stage: "deleting" }));
     try {
-      showSpinner();
-      const { data } = await executeCleanup(criteria, preview);
-      await Swal.fire({
-        icon: "success",
-        title: "Cleanup completed",
-        html: `Deleted <strong>${data.deletedCount.toLocaleString()}</strong> record(s) from <code>${escapeHtml(criteria.collection)}</code>.`,
-      });
+      const { data } = await executeCleanup(target.criteria, target);
+      setModal((m) => ({ ...m, stage: "done", result: data }));
+      toast.success(`Deleted ${data.deletedCount.toLocaleString()} record(s)`);
+      runPreview(target.criteria, 1);
     } catch (err) {
-      const status = err.response?.status;
-      toast.error(errorMessage(err, "Cleanup failed"));
-      if (status !== 409) return;
-    } finally {
-      hideSpinner();
+      setModal((m) => ({ ...m, stage: "error", error: errorMessage(err, "Cleanup failed") }));
+      // Stale/expired preview: show the current state of the data
+      if (err.response?.status === 409) runPreview(target.criteria, 1);
     }
-    // Refresh with the same criteria (should now show 0, or the new state after a 409)
-    runPreview(criteria, 1);
   };
 
   const columns = preview ? pickColumns(preview.records, preview.criteria.dateField) : null;
@@ -447,13 +428,25 @@ const SettingsCleanup = () => {
                 you'll be asked to run Select First again.
               </p>
             </div>
-            <button className="btn btn-danger mt-2 mt-md-0" onClick={handleExecute} disabled={previewLoading}>
+            <button className="btn btn-danger mt-2 mt-md-0" onClick={openCleanupModal} disabled={previewLoading}>
               <i className="fas fa-trash-alt mr-2"></i>
               Delete {preview.totalCount.toLocaleString()} Record(s)
             </button>
           </div>
         </div>
       )}
+
+      <SettingsCleanupModal
+        show={modal.show}
+        stage={modal.stage}
+        collection={modal.target?.criteria.collection}
+        criteriaText={modal.target ? describe(modal.target.criteria) : ""}
+        count={modal.target?.totalCount}
+        result={modal.result}
+        error={modal.error}
+        onConfirm={handleExecute}
+        onClose={closeCleanupModal}
+      />
     </>
   );
 };
