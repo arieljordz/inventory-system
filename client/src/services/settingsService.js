@@ -9,6 +9,9 @@ export const downloadBackup = (filePath) =>
     responseType: "blob",
   });
 
+// Current or last backup job: { job: {status, percent, collections, ...} | null, busy }
+export const getBackupStatus = () => api.get("/api/settings/backup/status");
+
 export const getCollections = () => api.get("/api/settings/collections");
 
 // Saved backups, newest first
