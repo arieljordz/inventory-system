@@ -23,4 +23,7 @@ const walkInTransactionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Monthly stats
+walkInTransactionSchema.index({ createdAt: 1 });
+
 export default mongoose.model("WalkInTransaction", walkInTransactionSchema);

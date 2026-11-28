@@ -1,8 +1,22 @@
 import Product from "../models/Product.js";
 import Item from "../models/Item.js";
 import PriceAdjustment from "../models/PriceAdjustment.js";
+import { escapeRegex } from "../utils/commonUtils.js";
 
-// 📌 Apply new adjustment (already implemented)
+const TARGET_MODELS = { Product, Item };
+
+// Compute the adjusted price (never below 0)
+const computeNewPrice = (oldPrice, adjustmentType, valueType, value) => {
+  const delta = valueType === "percentage" ? (oldPrice * value) / 100 : value;
+
+  let newPrice = oldPrice;
+  if (adjustmentType === "markup") newPrice = oldPrice + delta;
+  else if (adjustmentType === "discount") newPrice = oldPrice - delta;
+
+  return Math.max(newPrice, 0);
+};
+
+// 📌 Apply new adjustment
 export const applyAdjustment = async (req, res) => {
   try {
     const { targetType, targetId, adjustmentType, valueType, notes } = req.body;
@@ -10,9 +24,7 @@ export const applyAdjustment = async (req, res) => {
     // Always force numeric value
     const value = Number(req.body.value);
     if (isNaN(value)) {
-      return res
-        .status(400)
-        .json({ message: "Invalid value: must be a number" });
+      return res.status(400).json({ message: "Invalid value: must be a number" });
     }
 
     const Model = targetType === "Product" ? Product : Item;
@@ -20,21 +32,7 @@ export const applyAdjustment = async (req, res) => {
     if (!target) return res.status(404).json({ message: "Target not found" });
 
     const oldPrice = target.price;
-    let newPrice = oldPrice;
-
-    if (adjustmentType === "markup") {
-      newPrice =
-        valueType === "percentage"
-          ? oldPrice + (oldPrice * value) / 100
-          : oldPrice + value;
-    } else if (adjustmentType === "discount") {
-      newPrice =
-        valueType === "percentage"
-          ? oldPrice - (oldPrice * value) / 100
-          : oldPrice - value;
-    }
-
-    if (newPrice < 0) newPrice = 0;
+    const newPrice = computeNewPrice(oldPrice, adjustmentType, valueType, value);
 
     target.price = newPrice;
     await target.save();
@@ -60,51 +58,58 @@ export const applyAdjustment = async (req, res) => {
 
 // 📌 Get all adjustments with pagination & search
 export const getAllAdjustments = async (req, res) => {
-  const page = Number(req.query.page) || 1;
-  const limit = Number(req.query.limit) || 10;
-  const skip = (page - 1) * limit;
+  try {
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+    const search = (req.query.search || "").trim();
 
-  const search = req.query.search || "";
+    // Escape user input so characters like "(" or "+" don't break the query
+    const regex = new RegExp(escapeRegex(search), "i");
+    const filter = search
+      ? { $or: [{ notes: regex }, { adjustmentType: regex }, { valueType: regex }] }
+      : {};
 
-  const filter = search
-    ? {
-        $or: [
-          { notes: { $regex: search, $options: "i" } },
-          { adjustmentType: { $regex: search, $options: "i" } },
-          { valueType: { $regex: search, $options: "i" } },
-        ],
-      }
-    : {};
+    const [adjustments, total] = await Promise.all([
+      PriceAdjustment.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate("targetId", "name sku price")
+        .populate("appliedBy", "username email")
+        .lean(),
+      PriceAdjustment.countDocuments(filter),
+    ]);
 
-  const [adjustments, total] = await Promise.all([
-    PriceAdjustment.find(filter)
-      .populate("targetId", "name sku price")
-      .populate("appliedBy", "username email")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit),
-    PriceAdjustment.countDocuments(filter),
-  ]);
-
-  res.json({
-    data: adjustments,
-    currentPage: page,
-    totalPages: Math.ceil(total / limit),
-    total,
-  });
+    res.json({
+      data: adjustments,
+      currentPage: page,
+      totalPages: Math.ceil(total / limit),
+      total,
+    });
+  } catch (error) {
+    console.error("getAllAdjustments error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
 };
 
 // 📌 Get adjustments for a specific Product or Item
 export const getAdjustmentsByTarget = async (req, res) => {
-  const { targetType, targetId } = req.params;
+  try {
+    const { targetType, targetId } = req.params;
 
-  if (!["Product", "Item"].includes(targetType)) {
-    return res.status(400).json({ message: "Invalid target type" });
+    if (!TARGET_MODELS[targetType]) {
+      return res.status(400).json({ message: "Invalid target type" });
+    }
+
+    const adjustments = await PriceAdjustment.find({ targetType, targetId })
+      .sort({ createdAt: -1 })
+      .populate("appliedBy", "username email")
+      .lean();
+
+    res.json({ data: adjustments });
+  } catch (error) {
+    console.error("getAdjustmentsByTarget error:", error);
+    res.status(500).json({ message: "Server error", error: error.message });
   }
-
-  const adjustments = await PriceAdjustment.find({ targetType, targetId })
-    .populate("appliedBy", "username email")
-    .sort({ createdAt: -1 });
-
-  res.json({ data: adjustments });
 };

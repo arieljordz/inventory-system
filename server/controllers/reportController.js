@@ -1,53 +1,63 @@
-import mongoose from "mongoose";
-import moment from "moment-timezone";
-import ExcelJS from "exceljs";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import Product from "../models/Product.js";
 import InventoryDetail from "../models/InventoryDetail.js";
 import Order from "../models/Order.js";
 import ItemMovement from "../models/ItemMovement.js";
 import Item from "../models/Item.js";
 import WalkInTransaction from "../models/WalkInTransaction.js";
+import FreebiesTransaction from "../models/FreebiesTransaction.js";
 import PriceAdjustment from "../models/PriceAdjustment.js";
 import { NewReportTypeEnum } from "../enums/enums.js";
 import { getEffectivePriceStage } from "../utils/priceUtils.js";
 import { buildDateFilter } from "../utils/dateUtils.js";
-import FreebiesTransaction from "../models/FreebiesTransaction.js";
+import { escapeRegex, normalizeString } from "../utils/commonUtils.js";
+
+// ---------- Filter helpers ----------
+// User input is escaped so characters like "(" or "+" match literally
+// instead of breaking the query.
+
+const isSet = (value) => typeof value === "string" && value.trim() !== "";
+const isSelected = (value) => isSet(value) && value.trim().toLowerCase() !== "all";
+
+// Case-insensitive exact match (select filters)
+const exactRegex = (value) => new RegExp(`^${escapeRegex(value.trim())}$`, "i");
+// Case-insensitive "contains" match (text filters)
+const containsRegex = (value) => new RegExp(escapeRegex(value.trim()), "i");
+
+// Shared order filters for the Orders and Profits reports
+const buildOrderFilter = ({ startDate, endDate, paymentStatus, platform, status, orderId }) => {
+  const filter = buildDateFilter(startDate, endDate, "orderDate");
+  if (paymentStatus && paymentStatus !== "All") filter.isPaid = paymentStatus === "paid";
+  if (isSelected(platform)) filter.platform = exactRegex(platform);
+  if (isSelected(status)) filter.status = exactRegex(status);
+  if (isSet(orderId)) filter.platformOrderId = containsRegex(orderId);
+  return filter;
+};
+
+// "(2)Item-Variant, (1)Other" for a transaction's items
+const formatItemNames = (items) =>
+  items
+    .map(({ quantity, item }) => {
+      // Deleted items used to crash the whole report
+      const name = item?.name ?? "Unknown item";
+      const variant = item?.variant ? `-${item.variant}` : "";
+      return `(${quantity})${name}${variant}`;
+    })
+    .join(", ");
+
+const sumBy = (list, key) => list.reduce((sum, entry) => sum + entry[key], 0);
+
+// ---------- Reports ----------
 
 export const getOrdersReport = async (filters = {}) => {
-  const { startDate, endDate, paymentStatus, platform, status, orderId } =
-    filters;
-
-  const filter = buildDateFilter(startDate, endDate, "orderDate");
-
-  if (paymentStatus && paymentStatus !== "All") {
-    filter.isPaid = paymentStatus === "paid";
-  }
-
-  if (platform && platform !== "All") {
-    filter.platform = { $regex: `^${platform.trim()}$`, $options: "i" };
-  }
-
-  if (status && status !== "All") {
-    filter.status = { $regex: `^${status.trim()}$`, $options: "i" };
-  }
-
-  if (orderId && orderId.trim() !== "") {
-    filter.platformOrderId = { $regex: orderId.trim(), $options: "i" };
-  }
-
-  // console.log("Order Filter:", filter);
-
-  // 🔹 Fetch orders with product populated
-  const orders = await Order.find(filter)
-    .populate("product")
+  // Only the fields the report uses (was: full orders + full products)
+  const orders = await Order.find(buildOrderFilter(filters))
+    .select("platform platformOrderId orderNumber quantity price status isPaid orderDate product")
+    .populate({ path: "product", select: "price" })
     .sort({ orderDate: -1 })
     .lean();
 
-  // 🔹 Transform into flat rows with required columns
-  const formattedRows = orders.map((o) => {
+  return orders.map((o) => {
     const effectivePrice = o.price ?? o.product?.price ?? 0;
-
     return {
       platform: o.platform,
       platformOrderId: o.platformOrderId,
@@ -60,118 +70,58 @@ export const getOrdersReport = async (filters = {}) => {
       orderDate: o.orderDate,
     };
   });
-
-  return formattedRows;
 };
 
-export const getWalkInsReport = async (filters = {}) => {
-  const { startDate, endDate, buyerName, paymentMethod } = filters;
-
-  // Build date filter
+export const getWalkInsReport = async ({ startDate, endDate, buyerName, paymentMethod } = {}) => {
   const filter = buildDateFilter(startDate, endDate, "createdAt");
-
-  // Optional filters
-  if (buyerName && buyerName.trim() !== "") {
-    filter.buyerName = { $regex: buyerName.trim(), $options: "i" };
-  }
-
-  if (paymentMethod && paymentMethod !== "All") {
-    filter.paymentMethod = {
-      $regex: `^${paymentMethod.trim()}$`,
-      $options: "i",
-    };
-  }
+  if (isSet(buyerName)) filter.buyerName = containsRegex(buyerName);
+  if (isSelected(paymentMethod)) filter.paymentMethod = exactRegex(paymentMethod);
 
   const rows = await WalkInTransaction.find(filter)
-    .populate("items.item")
+    .populate({ path: "items.item", select: "name variant" })
     .sort({ createdAt: -1 })
     .lean();
 
-  // Map transactions into report-ready rows
-  const formattedRows = rows.map((tx) => {
-    // Format each item as "(Quantity)ItemName-Variant"
-    const itemNames = tx.items
-      .map((i) => {
-        const qty = i.quantity;
-        const name = i.item.name;
-        const variant = i.item.variant ? `-${i.item.variant}` : "";
-        return `(${qty})${name}${variant}`;
-      })
-      .join(", ");
-
-    const totalPrice = tx.items.reduce((sum, i) => sum + i.total, 0);
-
-    return {
-      transactionId: tx._id,
-      itemName: itemNames,
-      quantity: tx.items.reduce((sum, i) => sum + i.quantity, 0), // total quantity
-      total: totalPrice,
-      buyerName: tx.buyerName,
-      paymentMethod: tx.paymentMethod,
-      createdAt: tx.createdAt,
-    };
-  });
-
-  return formattedRows;
+  return rows.map((tx) => ({
+    transactionId: tx._id,
+    itemName: formatItemNames(tx.items),
+    quantity: sumBy(tx.items, "quantity"),
+    total: sumBy(tx.items, "total"),
+    buyerName: tx.buyerName,
+    paymentMethod: tx.paymentMethod,
+    createdAt: tx.createdAt,
+  }));
 };
 
-export const getFreebiesReport = async (filters = {}) => {
-  const { startDate, endDate, buyerName } = filters;
-
-  // Build date filter
+export const getFreebiesReport = async ({ startDate, endDate, buyerName } = {}) => {
   const filter = buildDateFilter(startDate, endDate, "createdAt");
-
-  // Optional filters
-  if (buyerName && buyerName.trim() !== "") {
-    filter.buyerName = { $regex: buyerName.trim(), $options: "i" };
-  }
+  if (isSet(buyerName)) filter.buyerName = containsRegex(buyerName);
 
   const rows = await FreebiesTransaction.find(filter)
-    .populate("items.item")
+    .populate({ path: "items.item", select: "name variant" })
     .sort({ createdAt: -1 })
     .lean();
 
-  // Map transactions into report-ready rows
-  const formattedRows = rows.map((tx) => {
-    // Format each item as "(Quantity)ItemName-Variant"
-    const itemNames = tx.items
-      .map((i) => {
-        const qty = i.quantity;
-        const name = i.item.name;
-        const variant = i.item.variant ? `-${i.item.variant}` : "";
-        return `(${qty})${name}${variant}`;
-      })
-      .join(", ");
-
-    const totalPrice = tx.items.reduce((sum, i) => sum + i.referencePrice, 0);
-
-    return {
-      transactionId: tx._id,
-      itemName: itemNames,
-      quantity: tx.items.reduce((sum, i) => sum + i.quantity, 0), // total quantity
-      total: totalPrice,
-      buyerName: tx.buyerName,
-      paymentMethod: tx.paymentMethod,
-      createdAt: tx.createdAt,
-    };
-  });
-
-  return formattedRows;
+  return rows.map((tx) => ({
+    transactionId: tx._id,
+    itemName: formatItemNames(tx.items),
+    quantity: sumBy(tx.items, "quantity"),
+    // NOTE: sums the unit referencePrice, not referenceTotal (price × qty),
+    // so lines with quantity > 1 are under-counted. Kept as-is pending review.
+    total: sumBy(tx.items, "referencePrice"),
+    buyerName: tx.buyerName,
+    paymentMethod: tx.paymentMethod,
+    createdAt: tx.createdAt,
+  }));
 };
 
-export const getProductsReport = async (filters = {}) => {
-  const { startDate, endDate, status } = filters;
+export const getProductsReport = async ({ status } = {}) => {
+  const filter = isSelected(status) ? { status: exactRegex(status) } : {};
+  const products = await Product.find(filter)
+    .select("name sku variant quantity price status createdAt")
+    .lean();
 
-  const filter = {};
-
-  if (status && status !== "All") {
-    filter.status = { $regex: `^${status.trim()}$`, $options: "i" };
-  }
-
-  const products = await Product.find(filter).lean();
-
-  // 🔹 Transform into flat rows with required columns
-  const formattedRows = products.map((p) => ({
+  return products.map((p) => ({
     productName: p.name,
     sku: p.sku,
     variant: p.variant,
@@ -181,67 +131,47 @@ export const getProductsReport = async (filters = {}) => {
     status: p.status,
     dateAdded: p.createdAt,
   }));
-
-  return formattedRows;
 };
 
 export const getProductMovementsReport = async (filters = {}) => {
   const { startDate, endDate, movementType, platform, orderId } = filters;
 
-  // 🔹 Base match filter (by createdAt)
   const match = buildDateFilter(startDate, endDate, "createdAt");
+  if (isSelected(movementType)) match.movementType = exactRegex(movementType);
+  if (isSelected(platform)) match.platform = exactRegex(platform);
 
-  if (movementType && movementType !== "All") {
-    match.movementType = { $regex: `^${movementType.trim()}$`, $options: "i" };
+  // Resolve the order ID filter up front so only matching movements are
+  // joined (previously every movement was joined, then filtered)
+  if (isSet(orderId)) {
+    match.order = {
+      $in: await Order.distinct("_id", { platformOrderId: containsRegex(orderId) }),
+    };
   }
 
-  if (platform && platform !== "All") {
-    match.platform = { $regex: `^${platform.trim()}$`, $options: "i" };
-  }
-
-  // 🔹 Build pipeline
-  const pipeline = [
+  const rows = await InventoryDetail.aggregate([
     { $match: match },
-
-    // Join product
-    {
-      $lookup: {
-        from: "products",
-        localField: "product",
-        foreignField: "_id",
-        as: "product",
-      },
-    },
+    // Sort before joining: uses the createdAt index and sorts small documents
+    { $sort: { createdAt: -1 } },
+    { $lookup: { from: "products", localField: "product", foreignField: "_id", as: "product" } },
     { $unwind: { path: "$product", preserveNullAndEmptyArrays: true } },
-
-    // Join order
+    { $lookup: { from: "orders", localField: "order", foreignField: "_id", as: "order" } },
+    { $unwind: { path: "$order", preserveNullAndEmptyArrays: true } },
+    // Keep only what the report uses
     {
-      $lookup: {
-        from: "orders",
-        localField: "order",
-        foreignField: "_id",
-        as: "order",
+      $project: {
+        platform: 1,
+        movementType: 1,
+        quantity: 1,
+        createdAt: 1,
+        "product.price": 1,
+        "order.price": 1,
+        "order.platformOrderId": 1,
+        "order.orderNumber": 1,
       },
     },
-    { $unwind: { path: "$order", preserveNullAndEmptyArrays: true } },
-  ];
+  ]);
 
-  // 🔹 OrderId filtering must happen *after lookup*
-  if (orderId && orderId.trim() !== "") {
-    pipeline.push({
-      $match: {
-        "order.platformOrderId": { $regex: orderId.trim(), $options: "i" },
-      },
-    });
-  }
-
-  // 🔹 Add sort by createdAt descending
-  pipeline.push({ $sort: { createdAt: -1 } });
-
-  const rows = await InventoryDetail.aggregate(pipeline);
-
-  // 🔹 Transform into flat structure with effective price
-  const formattedRows = rows.map((detail) => {
+  return rows.map((detail) => {
     const effectivePrice =
       detail.order?.price != null && detail.order?.price !== ""
         ? detail.order.price
@@ -258,55 +188,38 @@ export const getProductMovementsReport = async (filters = {}) => {
       transactionDate: detail.createdAt || null,
     };
   });
-
-  return formattedRows;
 };
 
-export const getItemsReport = async (filters = {}) => {
-  const { startDate, endDate, status } = filters;
+export const getItemsReport = async ({ status } = {}) => {
+  const filter = isSelected(status) ? { status: exactRegex(status) } : {};
+  const items = await Item.find(filter)
+    .select("name variant quantity price retailPrice status createdAt")
+    .lean();
 
-  const filter = {};
-
-  if (status && status !== "All") {
-    filter.status = { $regex: `^${status.trim()}$`, $options: "i" };
-  }
-
-  const items = await Item.find(filter).lean();
-
-  // 🔹 Transform into flat rows with required columns
-  const formattedRows = items.map((i) => ({
+  return items.map((i) => ({
     itemName: i.name,
     variant: i.variant,
     stock: i.quantity,
-    originalPrice: i.price, // from Item.price
-    retailPrice: i.retailPrice, // from Item.retailPrice
+    originalPrice: i.price,
+    retailPrice: i.retailPrice,
     totalPrice: (i.retailPrice ?? 0) * (i.quantity ?? 0),
     status: i.status,
     dateAdded: i.createdAt,
   }));
-
-  return formattedRows;
 };
 
-export const getItemMovementsReport = async (filters = {}) => {
-  const { startDate, endDate, movementType } = filters;
-
+export const getItemMovementsReport = async ({ startDate, endDate, movementType } = {}) => {
   const filter = buildDateFilter(startDate, endDate, "createdAt");
+  if (isSelected(movementType)) filter.type = exactRegex(movementType);
 
-  if (movementType && movementType !== "All") {
-    filter.type = { $regex: `^${movementType.trim()}$`, $options: "i" };
-  }
-
-  // 🔹 Query + join item details
   const rows = await ItemMovement.find(filter)
-    .populate("item")
+    .select("item type quantity price totalValue balanceAfter createdAt")
+    .populate({ path: "item", select: "name variant price retailPrice" })
     .sort({ createdAt: -1 })
     .lean();
 
-  // 🔹 Flatten into top-level structure
-  const formattedRows = rows.map((movement) => {
+  return rows.map((movement) => {
     const item = movement.item || {};
-
     return {
       itemName: item.name || "",
       variant: item.variant || "",
@@ -314,65 +227,22 @@ export const getItemMovementsReport = async (filters = {}) => {
       quantity: movement.quantity || 0,
       originalPrice: item.price || 0,
       retailPrice: item.retailPrice || 0,
-      totalPrice:
-        movement.totalValue || (movement.quantity || 0) * (movement.price || 0),
+      totalPrice: movement.totalValue || (movement.quantity || 0) * (movement.price || 0),
       balanceAfter: movement.balanceAfter || 0,
       transactionDate: movement.createdAt || null,
     };
   });
-
-  return formattedRows;
 };
 
 export const getOrdersWithProfitsReport = async (filters = {}) => {
-  const { startDate, endDate, paymentStatus, platform, status, orderId } =
-    filters;
-
-  const filter = buildDateFilter(startDate, endDate, "orderDate");
-
-  if (paymentStatus && paymentStatus !== "All") {
-    filter.isPaid = paymentStatus === "paid";
-  }
-
-  if (platform && platform !== "All") {
-    filter.platform = { $regex: `^${platform.trim()}$`, $options: "i" };
-  }
-
-  if (status && status !== "All") {
-    filter.status = { $regex: `^${status.trim()}$`, $options: "i" };
-  }
-
-  if (orderId && orderId.trim() !== "") {
-    filter.platformOrderId = { $regex: orderId.trim(), $options: "i" };
-  }
-
   const effectivePriceStage = await getEffectivePriceStage();
 
-  const pipeline = [
-    { $match: filter },
-
-    // Attach product
-    {
-      $lookup: {
-        from: "products",
-        localField: "product",
-        foreignField: "_id",
-        as: "product",
-      },
-    },
+  return Order.aggregate([
+    { $match: buildOrderFilter(filters) },
+    { $lookup: { from: "products", localField: "product", foreignField: "_id", as: "product" } },
     { $unwind: "$product" },
-
-    // ✅ Compute effectivePrice
     effectivePriceStage,
-
-    // ✅ Revenue first (no lookups that can duplicate!)
-    {
-      $addFields: {
-        revenue: { $multiply: ["$quantity", "$effectivePrice"] },
-      },
-    },
-
-    // Lookup items for cost AFTER revenue is locked in
+    { $addFields: { revenue: { $multiply: ["$quantity", "$effectivePrice"] } } },
     {
       $lookup: {
         from: "items",
@@ -381,7 +251,6 @@ export const getOrdersWithProfitsReport = async (filters = {}) => {
         as: "items",
       },
     },
-
     {
       $addFields: {
         cost: {
@@ -404,9 +273,7 @@ export const getOrdersWithProfitsReport = async (filters = {}) => {
                                     $first: {
                                       $filter: {
                                         input: "$items",
-                                        cond: {
-                                          $eq: ["$$this._id", "$$comp.item"],
-                                        },
+                                        cond: { $eq: ["$$this._id", "$$comp.item"] },
                                       },
                                     },
                                   },
@@ -429,15 +296,7 @@ export const getOrdersWithProfitsReport = async (filters = {}) => {
         },
       },
     },
-
-    // ✅ Profit = revenue - cost
-    {
-      $addFields: {
-        profit: { $subtract: ["$revenue", "$cost"] },
-      },
-    },
-
-    // Clean projection
+    { $addFields: { profit: { $subtract: ["$revenue", "$cost"] } } },
     {
       $project: {
         _id: 0,
@@ -449,52 +308,24 @@ export const getOrdersWithProfitsReport = async (filters = {}) => {
         cost: 1,
         revenue: 1,
         profit: 1,
-        paymentStatus: {
-          $cond: [{ $eq: ["$isPaid", true] }, "Paid", "Unpaid"],
-        },
+        paymentStatus: { $cond: [{ $eq: ["$isPaid", true] }, "Paid", "Unpaid"] },
       },
     },
-
     { $sort: { orderDate: -1 } },
-  ];
-
-  return Order.aggregate(pipeline);
+  ]);
 };
 
 export const getPriceAdjustmentsReport = async (filters = {}) => {
   const { startDate, endDate, targetType, itemName, shopName } = filters;
 
   const match = buildDateFilter(startDate, endDate, "createdAt");
-
-  // ✅ Case-insensitive targetType
-  if (targetType && targetType.toLowerCase() !== "All") {
-    match.targetType = new RegExp(`^${targetType}$`, "i");
-  }
+  // Previously compared a lowercased value to "All", so "All" filtered out everything
+  if (isSelected(targetType)) match.targetType = exactRegex(targetType);
 
   const pipeline = [
     { $match: match },
-
-    // Lookup Product target
-    {
-      $lookup: {
-        from: "products",
-        localField: "targetId",
-        foreignField: "_id",
-        as: "product",
-      },
-    },
-
-    // Lookup Item target
-    {
-      $lookup: {
-        from: "items",
-        localField: "targetId",
-        foreignField: "_id",
-        as: "item",
-      },
-    },
-
-    // Merge product or item into single "target"
+    { $lookup: { from: "products", localField: "targetId", foreignField: "_id", as: "product" } },
+    { $lookup: { from: "items", localField: "targetId", foreignField: "_id", as: "item" } },
     {
       $addFields: {
         target: {
@@ -506,51 +337,23 @@ export const getPriceAdjustmentsReport = async (filters = {}) => {
         },
       },
     },
-
-    // Lookup appliedBy user (✅ no filter, just attach info)
-    {
-      $lookup: {
-        from: "users",
-        localField: "appliedBy",
-        foreignField: "_id",
-        as: "appliedBy",
-      },
-    },
+    { $lookup: { from: "users", localField: "appliedBy", foreignField: "_id", as: "appliedBy" } },
     { $unwind: { path: "$appliedBy", preserveNullAndEmptyArrays: true } },
   ];
 
-  // ✅ Regex filters AFTER lookup
-  if (itemName || shopName) {
-    const regexMatch = {};
-    if (itemName) {
-      regexMatch["target.normalizedName"] = {
-        $regex: normalizeString(itemName),
-        $options: "i",
-      };
-    }
-    if (shopName) {
-      regexMatch["target.shopName"] = {
-        $regex: shopName,
-        $options: "i",
-      };
-    }
-    pipeline.push({ $match: regexMatch });
-  }
+  // Name/shop filters apply to the joined target
+  const targetMatch = {};
+  // normalizeString was used here without being imported, so this filter
+  // always failed with a server error
+  if (isSet(itemName)) targetMatch["target.normalizedName"] = containsRegex(normalizeString(itemName));
+  if (isSet(shopName)) targetMatch["target.shopName"] = containsRegex(shopName);
+  if (Object.keys(targetMatch).length) pipeline.push({ $match: targetMatch });
 
   pipeline.push(
-    // Sort by createdAt descending
     { $sort: { createdAt: -1 } },
-
-    // Group by targetId → only latest adjustment
-    {
-      $group: {
-        _id: "$targetId",
-        doc: { $first: "$$ROOT" },
-      },
-    },
+    // Latest adjustment per target
+    { $group: { _id: "$targetId", doc: { $first: "$$ROOT" } } },
     { $replaceRoot: { newRoot: "$doc" } },
-
-    // Final projection
     {
       $project: {
         targetType: 1,
@@ -562,132 +365,60 @@ export const getPriceAdjustmentsReport = async (filters = {}) => {
         value: 1,
         oldPrice: 1,
         newPrice: 1,
-        appliedBy: "$appliedBy.email", // ✅ only display, no filtering
+        appliedBy: "$appliedBy.email",
         dateApplied: "$createdAt",
       },
     }
   );
 
-  return await PriceAdjustment.aggregate(pipeline);
+  return PriceAdjustment.aggregate(pipeline);
+};
+
+// ---------- Dispatcher ----------
+
+// Report type → [builder, filter keys it accepts]
+const REPORTS = {
+  [NewReportTypeEnum.ORDERS_REPORT]: [
+    getOrdersReport,
+    ["paymentStatus", "platform", "status", "orderId"],
+  ],
+  [NewReportTypeEnum.WALK_INS_REPORT]: [getWalkInsReport, ["buyerName", "paymentMethod"]],
+  [NewReportTypeEnum.FREEBIES_REPORT]: [getFreebiesReport, ["buyerName"]],
+  [NewReportTypeEnum.PRODUCTS_REPORT]: [getProductsReport, ["status"]],
+  [NewReportTypeEnum.PRODUCT_MOVEMENTS_REPORT]: [
+    getProductMovementsReport,
+    ["movementType", "platform", "orderId"],
+  ],
+  [NewReportTypeEnum.ITEMS_REPORT]: [getItemsReport, ["status"]],
+  [NewReportTypeEnum.ITEM_MOVEMENTS_REPORT]: [getItemMovementsReport, ["movementType"]],
+  [NewReportTypeEnum.PROFITS_REPORT]: [
+    getOrdersWithProfitsReport,
+    ["paymentStatus", "platform", "status", "orderId"],
+  ],
+  [NewReportTypeEnum.ADJUSTMENTS_REPORT]: [
+    getPriceAdjustmentsReport,
+    ["targetType", "itemName", "shopName"],
+  ],
 };
 
 export const generateReport = async (req, res) => {
   try {
-    const {
-      reportType,
-      startDate,
-      endDate,
-      filters: {
-        orderId,
-        platform,
-        paymentStatus,
-        movementType,
-        status,
-        buyerName,
-        paymentMethod,
-        targetType,
-        itemName,
-        shopName,
-      },
-    } = req.body;
+    // filters defaults to {} (a missing filters object used to cause a 500)
+    const { reportType, startDate, endDate, filters = {} } = req.body;
 
-    // console.log("req.body:", req.body);
-    let data;
-
-    switch (reportType) {
-      case NewReportTypeEnum.ORDERS_REPORT:
-        data = await getOrdersReport({
-          startDate,
-          endDate,
-          paymentStatus,
-          platform,
-          status,
-          orderId,
-        });
-        // console.log("ORDERS_REPORT:", data);
-        break;
-      case NewReportTypeEnum.WALK_INS_REPORT:
-        data = await getWalkInsReport({
-          startDate,
-          endDate,
-          buyerName,
-          paymentMethod,
-        });
-        // console.log("WALK_INS_REPORT:", data);
-        break;
-      case NewReportTypeEnum.FREEBIES_REPORT:
-        data = await getFreebiesReport({
-          startDate,
-          endDate,
-          buyerName,
-        });
-        // console.log("FREEBIES_REPORT:", data);
-        break;
-      case NewReportTypeEnum.PRODUCTS_REPORT:
-        data = await getProductsReport({
-          startDate,
-          endDate,
-          status,
-        });
-        // console.log("PRODUCTS_REPORT:", data);
-        break;
-      case NewReportTypeEnum.PRODUCT_MOVEMENTS_REPORT:
-        data = await getProductMovementsReport({
-          startDate,
-          endDate,
-          movementType,
-          platform,
-          orderId,
-        });
-        // console.log("PRODUCT_MOVEMENTS_REPORT:", data);
-        break;
-      case NewReportTypeEnum.ITEMS_REPORT:
-        data = await getItemsReport({
-          startDate,
-          endDate,
-          status,
-        });
-        // console.log("ITEMS_REPORT:", data);
-        break;
-      case NewReportTypeEnum.ITEM_MOVEMENTS_REPORT:
-        data = await getItemMovementsReport({
-          startDate,
-          endDate,
-          movementType,
-        });
-        // console.log("ITEM_MOVEMENTS_REPORT:", data);
-        break;
-      case NewReportTypeEnum.PROFITS_REPORT:
-        data = await getOrdersWithProfitsReport({
-          startDate,
-          endDate,
-          paymentStatus,
-          platform,
-          status,
-          orderId,
-        });
-        // console.log("PROFITS_REPORT:", data);
-        break;
-        getPriceAdjustmentsReport;
-      case NewReportTypeEnum.ADJUSTMENTS_REPORT:
-        data = await getPriceAdjustmentsReport({
-          startDate,
-          endDate,
-          targetType,
-          itemName,
-          shopName,
-        });
-        // console.log("ADJUSTMENTS_REPORT:", data);
-        break;
-      default:
-        return res.status(400).json({ message: "Invalid report type" });
+    const report = REPORTS[reportType];
+    if (!report) {
+      return res.status(400).json({ message: "Invalid report type" });
     }
 
+    const [build, filterKeys] = report;
+    const args = { startDate, endDate };
+    for (const key of filterKeys) args[key] = filters?.[key];
+
+    const data = await build(args);
     res.json({ success: true, data });
   } catch (error) {
     console.error("Generate Report Error:", error);
-    res
-      .status(500)
-      .json({ success: false, message: "Server error generating report" });
+    res.status(500).json({ success: false, message: "Server error generating report" });
   }
 };

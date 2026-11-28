@@ -1,12 +1,16 @@
 import React, { useState, useRef, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import Swal from "sweetalert2";
 import ProfileModal from "./ProfileModal";
+import { UserRoleEnum } from "../enums/enums";
 
 const UserDropdown = () => {
   const { logout, user } = useAuth();
   const { darkMode, toggleDarkMode } = useTheme();
+  const navigate = useNavigate();
+  const isAdmin = user?.role === UserRoleEnum.ADMIN;
   const [open, setOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const dropdownRef = useRef(null);
@@ -99,12 +103,35 @@ const UserDropdown = () => {
             </button>
             <div className="dropdown-divider"></div>
 
-            {/* Theme Toggle */}
-            <button className="dropdown-item" onClick={toggleDarkMode}>
-              <i className={`fas ${darkMode ? "fa-sun" : "fa-moon"} mr-2`}></i>
-              {darkMode ? "Light Mode" : "Dark Mode"}
+            {/* Appearance (theme toggle) */}
+            <button
+              className="dropdown-item d-flex align-items-center"
+              onClick={toggleDarkMode}
+              title={`Switch to ${darkMode ? "light" : "dark"} mode`}
+            >
+              <i className={`fas ${darkMode ? "fa-moon" : "fa-sun"} mr-2`}></i>
+              Appearance
+              <span className="ml-auto badge badge-secondary">
+                {darkMode ? "Dark" : "Light"}
+              </span>
             </button>
             <div className="dropdown-divider"></div>
+
+            {/* Settings (admin only) */}
+            {isAdmin && (
+              <>
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    setOpen(false);
+                    navigate("/settings");
+                  }}
+                >
+                  <i className="fas fa-cog mr-2"></i> Settings
+                </button>
+                <div className="dropdown-divider"></div>
+              </>
+            )}
 
             {/* Logout */}
             <button className="dropdown-item" onClick={handleLogout}>

@@ -3,6 +3,7 @@ import React from "react";
 const SettingsTabs = ({ activeTab, onChange }) => {
   const tabs = [
     { key: "backup", label: "System Backups", icon: "fas fa-database" },
+    { key: "cleanup", label: "Data Cleanup", icon: "fas fa-broom" },
     { key: "feature-flag", label: "Feature Flags", icon: "fas fa-flag" },
     { key: "support", label: "Supports", icon: "fas fa-tools" },
     { key: "commission", label: "Commissions", icon: "fas fa-tools" },

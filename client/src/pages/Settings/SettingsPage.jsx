@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import Navpath from "../../components/Navpath";
 import SettingsBackups from "./SettingsBackups";
+import SettingsCleanup from "./SettingsCleanup";
 import SettingsSupports from "./SettingsSupports";
 import SettingsFlags from "./SettingsFlags";
 import SettingsTabs from "./SettingsTabs";
@@ -13,6 +14,8 @@ const SettingsPage = () => {
     switch (activeTab) {
       case "backup":
         return <SettingsBackups />;
+      case "cleanup":
+        return <SettingsCleanup />;
       case "feature-flag":
         return <SettingsFlags />;
       case "support":

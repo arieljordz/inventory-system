@@ -26,4 +26,7 @@ const freebiesTransactionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+// Monthly stats
+freebiesTransactionSchema.index({ isFreebie: 1, createdAt: 1 });
+
 export default mongoose.model("FreebiesTransaction", freebiesTransactionSchema);

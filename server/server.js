@@ -1,5 +1,6 @@
-import dotenv from "dotenv";
-dotenv.config();
+// Load .env before any other module is evaluated (ES module imports run
+// before code in this file, so dotenv.config() here would run too late)
+import "dotenv/config";
 
 import express from "express";
 import cors from "cors";

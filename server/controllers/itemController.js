@@ -1,42 +1,38 @@
-import mongoose from "mongoose";
 import moment from "moment-timezone";
 import Item from "../models/Item.js";
 import ItemMovement from "../models/ItemMovement.js";
-import {
-  normalizeText,
-  normalizeString,
-  escapeRegex,
-} from "../utils/commonUtils.js";
+import { normalizeText, normalizeString } from "../utils/commonUtils.js";
 import { generateSKU } from "../utils/skuGenerator.js";
 import { logAudit } from "../utils/auditLogger.js";
-import { StatusEnum, MovementTypeEnum } from "../enums/enums.js";
+import { StatusEnum } from "../enums/enums.js";
+import {
+  auditContext,
+  getPagination,
+  buildSearchRegexes,
+  getTodayRange,
+  sumMovementsByType,
+  countAndSumQuantity,
+} from "../utils/requestUtils.js";
 
 export const getAllItems = async (req, res) => {
   try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit) || 10, 1), 100);
-    const skip = (page - 1) * limit;
+    const { page, limit, skip } = getPagination(req.query, 10);
+    const { search, rawRegex, normalizedRegex } = buildSearchRegexes(req.query.search);
 
-    const search = (req.query.search || "").trim();
-    const normalizedSearch = normalizeString(normalizeText(search));
-    const safeRegex = new RegExp(escapeRegex(normalizedSearch), "i");
-    const rawSafeRegex = new RegExp(escapeRegex(search), "i");
-
-    // Build match query for aggregation
     const match = search
       ? {
           $or: [
-            { name: rawSafeRegex },
-            { reference: rawSafeRegex },
-            { description: rawSafeRegex },
-            { normalizedName: safeRegex },
-            { normalizedDescription: safeRegex },
-            { normalizedReference: safeRegex },
+            { name: rawRegex },
+            { reference: rawRegex },
+            { description: rawRegex },
+            { normalizedName: normalizedRegex },
+            { normalizedDescription: normalizedRegex },
+            { normalizedReference: normalizedRegex },
           ],
         }
       : {};
 
-    const pipeline = [
+    const [result] = await Item.aggregate([
       { $match: match },
       { $sort: { createdAt: -1 } },
       {
@@ -45,15 +41,12 @@ export const getAllItems = async (req, res) => {
           total: [{ $count: "count" }],
         },
       },
-    ];
+    ]);
 
-    const result = await Item.aggregate(pipeline);
-
-    const items = result[0].data;
-    const totalItems = result[0].total[0]?.count || 0;
+    const totalItems = result.total[0]?.count || 0;
 
     res.status(200).json({
-      items,
+      items: result.data,
       totalItems,
       totalPages: Math.max(Math.ceil(totalItems / limit), 1),
       currentPage: page,
@@ -61,18 +54,13 @@ export const getAllItems = async (req, res) => {
     });
   } catch (error) {
     console.error("Get All Items Error:", error);
-    res.status(500).json({
-      message: "Failed to fetch items",
-      error: error.message,
-    });
+    res.status(500).json({ message: "Failed to fetch items", error: error.message });
   }
 };
 
 export const getItemById = async (req, res) => {
   try {
-    const { id } = req.params;
-
-    const item = await Item.findById(id);
+    const item = await Item.findById(req.params.id).lean();
     if (!item) {
       return res.status(404).json({ message: "Item not found" });
     }
@@ -80,9 +68,7 @@ export const getItemById = async (req, res) => {
     res.status(200).json(item);
   } catch (error) {
     console.error("Get Item By ID Error:", error);
-    res
-      .status(500)
-      .json({ message: "Failed to fetch item", error: error.message });
+    res.status(500).json({ message: "Failed to fetch item", error: error.message });
   }
 };
 
@@ -107,26 +93,17 @@ export const addItem = async (req, res) => {
     const normalizedName = normalizeString(normalizeText(name));
     const normalizedVariant = normalizeString(normalizeText(variant || ""));
 
-    const existingItem = await Item.findOne({
-      normalizedName,
-      normalizedVariant,
-    });
-
-    if (existingItem) {
+    if (await Item.exists({ normalizedName, normalizedVariant })) {
       return res.status(400).json({
-        message: `Item with name "${name}" and variant "${
-          variant || "N/A"
-        }" already exists.`,
+        message: `Item with name "${name}" and variant "${variant || "N/A"}" already exists.`,
       });
     }
 
-    const sku = generateSKU({ name, category: "", variant, size: "" });
-
-    const newItem = new Item({
+    const newItem = await Item.create({
       name,
       price,
       retailPrice,
-      sku,
+      sku: generateSKU({ name, category: "", variant, size: "" }),
       description,
       quantity,
       unit,
@@ -134,39 +111,33 @@ export const addItem = async (req, res) => {
       supplier,
       location,
       status,
-      normalizedName,
-      normalizedVariant,
     });
 
-    await newItem.save();
-
-    if (quantity > 0) {
-      await ItemMovement.create({
-        item: newItem._id,
-        type: "IN",
-        quantity,
-        price,
-        balanceAfter: quantity,
-        reference: reference || "Initial Stock",
-        location,
-        remarks: remarks || "Initial stock added with item creation",
-        createdBy,
-      });
-    }
-
-    await logAudit({
-      action: "ADD_ITEM",
-      user: req.user?._id,
-      description: `Added new item: ${newItem.name}, Variant: ${
-        newItem.variant || "N/A"
-      }, SKU: ${newItem.sku}, quantity: ${quantity}`,
-      collectionName: "Item",
-      documentId: newItem._id,
-      before: null,
-      after: newItem.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-    });
+    await Promise.all([
+      newItem.quantity > 0 &&
+        ItemMovement.create({
+          item: newItem._id,
+          type: "IN",
+          quantity: newItem.quantity,
+          price: newItem.price,
+          balanceAfter: newItem.quantity,
+          reference: reference || "Initial Stock",
+          location,
+          remarks: remarks || "Initial stock added with item creation",
+          createdBy,
+        }),
+      logAudit({
+        ...auditContext(req),
+        action: "ADD_ITEM",
+        description: `Added new item: ${newItem.name}, Variant: ${
+          newItem.variant || "N/A"
+        }, SKU: ${newItem.sku}, quantity: ${quantity}`,
+        collectionName: "Item",
+        documentId: newItem._id,
+        before: null,
+        after: newItem.toObject(),
+      }),
+    ]);
 
     res.status(201).json(newItem);
   } catch (err) {
@@ -177,12 +148,12 @@ export const addItem = async (req, res) => {
 export const restockItem = async (req, res) => {
   try {
     const { itemId } = req.params;
-    const { quantity, price, retailPrice, reference, location, remarks } = req.body;
+    const { price, retailPrice, reference, location, remarks } = req.body;
+    // Cast so a string quantity ("5") is added, not concatenated
+    const quantity = Number(req.body.quantity);
 
     if (!quantity || quantity <= 0) {
-      return res
-        .status(400)
-        .json({ message: "Quantity must be greater than 0" });
+      return res.status(400).json({ message: "Quantity must be greater than 0" });
     }
 
     const item = await Item.findById(itemId);
@@ -200,49 +171,43 @@ export const restockItem = async (req, res) => {
     }
     await item.save();
 
-    await ItemMovement.create({
-      item: item._id,
-      type: "IN",
-      quantity,
-      price: price || item.price,
-      balanceAfter: item.quantity,
-      reference: reference || "Restock",
-      location: location || item.location,
-      remarks: remarks || "",
-      createdBy: req.user?._id || null,
-    });
+    await Promise.all([
+      ItemMovement.create({
+        item: item._id,
+        type: "IN",
+        quantity,
+        price: item.price,
+        balanceAfter: item.quantity,
+        reference: reference || "Restock",
+        location: location || item.location,
+        remarks: remarks || "",
+        createdBy: req.user?._id || null,
+      }),
+      logAudit({
+        ...auditContext(req),
+        action: "RESTOCK_ITEM",
+        description: `Restocked item: ${item.name}, quantity: ${quantity}, new balance: ${item.quantity}`,
+        collectionName: "Item",
+        documentId: item._id,
+        before,
+        after: item.toObject(),
+      }),
+    ]);
 
-    await logAudit({
-      action: "RESTOCK_ITEM",
-      user: req.user?._id,
-      description: `Restocked item: ${item.name}, quantity: ${quantity}, new balance: ${item.quantity}`,
-      collectionName: "Item",
-      documentId: item._id,
-      before,
-      after: item.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
-    });
-
-    res.status(200).json({
-      message: "Item restocked successfully",
-      item,
-    });
+    res.status(200).json({ message: "Item restocked successfully", item });
   } catch (error) {
     console.error("Restock Item Error:", error);
-    res.status(500).json({
-      message: "Failed to restock item",
-      error: error.message,
-    });
+    res.status(500).json({ message: "Failed to restock item", error: error.message });
   }
 };
 
+const UPDATABLE_ITEM_FIELDS = [
+  "name", "variant", "description", "price", "retailPrice", "location", "status",
+];
+
 export const updateItem = async (req, res) => {
   try {
-    const { id } = req.params;
-    const { name, variant, description, price, retailPrice, location, status, quantity } = req.body;
-
-    const item = await Item.findById(id);
+    const item = await Item.findById(req.params.id);
     if (!item) {
       return res.status(404).json({ message: "Item not found" });
     }
@@ -250,48 +215,36 @@ export const updateItem = async (req, res) => {
     const before = item.toObject();
     const oldPrice = item.price;
 
-    if (name !== undefined) item.name = name;
-    if (variant !== undefined) item.variant = variant;
-    if (description !== undefined) item.description = description;
-    if (price !== undefined) item.price = price;
-    if (retailPrice !== undefined) item.retailPrice = retailPrice;
-    if (location !== undefined) item.location = location;
-    if (status !== undefined) item.status = status;
-    // if (quantity !== undefined) item.quantity = quantity;
+    for (const field of UPDATABLE_ITEM_FIELDS) {
+      if (req.body[field] !== undefined) item[field] = req.body[field];
+    }
 
     const updatedItem = await item.save();
 
-    if (price !== undefined && price !== oldPrice) {
-      const movements = await ItemMovement.find({ item: item._id });
-
-      for (const movement of movements) {
-        movement.price = price;
-        movement.totalValue = movement.quantity * price;
-        await movement.save();
-      }
+    // Reprice all movements in one write instead of saving them one by one.
+    // Compare the saved (number) price: form data sends price as a string, so
+    // the old check was always true and rewrote every movement on each edit.
+    if (updatedItem.price !== oldPrice) {
+      const newPrice = updatedItem.price;
+      await ItemMovement.updateMany({ item: updatedItem._id }, [
+        { $set: { price: newPrice, totalValue: { $multiply: ["$quantity", newPrice] } } },
+      ]);
     }
 
     await logAudit({
+      ...auditContext(req),
       action: "UPDATE_ITEM",
-      user: req.user?._id,
       description: `Updated item: ${updatedItem.name}, ID: ${updatedItem._id}`,
       collectionName: "Item",
       documentId: updatedItem._id,
       before,
       after: updatedItem.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
-    res.status(200).json({
-      message: "Item updated successfully",
-      item: updatedItem,
-    });
+    res.status(200).json({ message: "Item updated successfully", item: updatedItem });
   } catch (error) {
     console.error("Update Item Error:", error);
-    res
-      .status(500)
-      .json({ message: "Failed to update item", error: error.message });
+    res.status(500).json({ message: "Failed to update item", error: error.message });
   }
 };
 
@@ -299,69 +252,50 @@ export const deleteItem = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const item = await Item.findById(id);
-    if (!item) {
+    const before = await Item.findById(id).lean();
+    if (!before) {
       return res.status(404).json({ message: "Item not found" });
     }
 
-    const before = item.toObject();
-
-    await ItemMovement.deleteMany({ item: id });
-
-    await item.deleteOne();
+    await Promise.all([
+      ItemMovement.deleteMany({ item: id }),
+      Item.deleteOne({ _id: id }),
+    ]);
 
     await logAudit({
+      ...auditContext(req),
       action: "DELETE_ITEM",
-      user: req.user?._id,
-      description: `Deleted item: ${before.name} (${
-        before.variant || "No Variant"
-      })`,
+      description: `Deleted item: ${before.name} (${before.variant || "No Variant"})`,
       collectionName: "Item",
       documentId: id,
       before,
       after: null,
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
     res.status(200).json({ message: "Item deleted successfully" });
   } catch (error) {
     console.error("Delete Item Error:", error);
-    res
-      .status(500)
-      .json({ message: "Failed to delete item", error: error.message });
+    res.status(500).json({ message: "Failed to delete item", error: error.message });
   }
 };
 
 export const getInventoryStats = async (req, res) => {
   try {
-    const startOfDay = moment.tz("Asia/Manila").startOf("day").toDate();
-    const endOfDay = moment.tz("Asia/Manila").endOf("day").toDate();
+    const { start, end } = getTodayRange(moment);
 
-    const availableItems = await Item.find({ status: StatusEnum.AVAILABLE });
-    const availableItemCount = availableItems.length;
-    const totalAvailableQuantity = availableItems.reduce(
-      (sum, item) => sum + (item.quantity || 0),
-      0
-    );
-
-    const todaysMovements = await ItemMovement.find({
-      createdAt: { $gte: startOfDay, $lte: endOfDay },
-    });
-
-    const totalInToday = todaysMovements
-      .filter((m) => m.type === MovementTypeEnum.IN)
-      .reduce((sum, m) => sum + m.quantity, 0);
-
-    const totalOutToday = todaysMovements
-      .filter((m) => m.type === MovementTypeEnum.OUT)
-      .reduce((sum, m) => sum + m.quantity, 0);
+    // Sum in the database instead of loading every item/movement into memory
+    const [available, movements] = await Promise.all([
+      countAndSumQuantity(Item, { status: StatusEnum.AVAILABLE }),
+      sumMovementsByType(ItemMovement, "type", {
+        createdAt: { $gte: start, $lte: end },
+      }),
+    ]);
 
     res.json({
-      availableItemCount,
-      totalAvailableQuantity,
-      totalInToday,
-      totalOutToday,
+      availableItemCount: available.count,
+      totalAvailableQuantity: available.quantity,
+      totalInToday: movements.IN,
+      totalOutToday: movements.OUT,
     });
   } catch (error) {
     console.error("Error getting inventory stats:", error);
