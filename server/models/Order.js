@@ -60,7 +60,8 @@ const orderSchema = new mongoose.Schema(
 // Date-range queries and newest-first listing (matches the existing DB index
 // that getAllOrders hints on)
 orderSchema.index({ orderDate: -1 });
-// Duplicate check during order import
-orderSchema.index({ product: 1, platform: 1, platformOrderId: 1 });
+// Lookups by platform order ID (order import duplicate check, sales and
+// returns imports)
+orderSchema.index({ platform: 1, platformOrderId: 1 });
 
 export default mongoose.model("Order", orderSchema);

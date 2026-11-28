@@ -207,7 +207,7 @@ export const processOrdersImport = async (rows, platform, req) => {
         continue;
       }
 
-      // Uses the { product, platform, platformOrderId } index
+      // Uses the { platform, platformOrderId } index
       const existingOrder = await Order.findOne({
         product: product._id,
         platform,

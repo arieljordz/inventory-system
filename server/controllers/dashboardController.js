@@ -46,15 +46,12 @@ const getMonthlyPlatformTotals = async (year, commissionRate, effectivePriceStag
   return Order.aggregate([
     { $match: { orderDate: { $gte: start, $lte: end } } },
 
-    // Only carry the fields we need through the pipeline
-    { $project: { product: 1, quantity: 1, price: 1, platform: 1, orderDate: 1 } },
-
+    // Plain lookups (no sub-pipeline) let MongoDB use its faster join path
     {
       $lookup: {
         from: "products",
         localField: "product",
         foreignField: "_id",
-        pipeline: [{ $project: { price: 1, components: 1 } }],
         as: "product",
       },
     },
@@ -67,7 +64,6 @@ const getMonthlyPlatformTotals = async (year, commissionRate, effectivePriceStag
         from: "items",
         localField: "product.components.item",
         foreignField: "_id",
-        pipeline: [{ $project: { price: 1 } }],
         as: "itemsInfo",
       },
     },
