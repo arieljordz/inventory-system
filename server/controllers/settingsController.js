@@ -14,11 +14,65 @@ import {
   restoreBackup as runRestore,
   resolveBackupPath,
 } from "../utils/backupUtils.js";
+import {
+  getDateFields,
+  previewCleanup as runPreview,
+  executeCleanup as runCleanup,
+  describeCriteria,
+} from "../utils/cleanupUtils.js";
 
 // Send BackupError statuses (400/404/409) as-is, anything else as 500
 const sendBackupError = (res, error, fallback) => {
   if (!error.status) console.error(`${fallback}:`, error);
   res.status(error.status || 500).json({ error: error.status ? error.message : fallback });
+};
+
+// ---------- Data cleanup ----------
+
+// GET /settings/cleanup/:collection/date-fields
+export const getCleanupDateFields = async (req, res) => {
+  try {
+    res.status(200).json(await getDateFields(req.params.collection));
+  } catch (error) {
+    sendBackupError(res, error, "Failed to read date fields");
+  }
+};
+
+// POST /settings/cleanup/preview - read-only
+// body: { collection, method: "date"|"id", dateField, startDate, endDate, documentId, page, limit }
+export const previewCleanup = async (req, res) => {
+  try {
+    const { page, limit, ...criteria } = req.body || {};
+    res.status(200).json(await runPreview(criteria, { userId: req.user?._id, page, limit }));
+  } catch (error) {
+    sendBackupError(res, error, "Preview failed");
+  }
+};
+
+// POST /settings/cleanup/execute
+// body: same criteria as the preview + { previewToken, issuedAt, expectedCount }
+export const executeCleanup = async (req, res) => {
+  try {
+    const { previewToken, issuedAt, expectedCount, ...criteria } = req.body || {};
+    const result = await runCleanup(criteria, {
+      previewToken,
+      issuedAt,
+      expectedCount,
+      userId: req.user?._id,
+    });
+
+    await logAudit({
+      ...auditContext(req),
+      action: "DATA_CLEANUP",
+      description: `Deleted ${result.deletedCount} record(s) from ${describeCriteria(result.criteria)}`,
+      collectionName: result.criteria.collection,
+      after: result,
+    });
+
+    res.status(200).json({ message: "Cleanup completed", ...result });
+  } catch (error) {
+    sendBackupError(res, error, "Cleanup failed");
+  }
 };
 
 // GET /settings/collections - collection names in the app database

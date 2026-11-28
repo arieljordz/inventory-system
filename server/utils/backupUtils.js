@@ -42,9 +42,9 @@ export class BackupError extends Error {
 
 const getDb = (db) => db || mongoose.connection.db;
 
-// Only one backup/restore at a time per server process
+// Only one backup/restore/cleanup at a time per server process
 let activeJob = null;
-const runExclusive = async (label, fn) => {
+export const runExclusive = async (label, fn) => {
   if (activeJob) {
     throw new BackupError(409, `A ${activeJob} is already running. Try again when it finishes.`);
   }

@@ -7,6 +7,9 @@ import {
   downloadBackup,
   restoreBackup,
   deleteBackup,
+  getCleanupDateFields,
+  previewCleanup,
+  executeCleanup,
   getFeatureFlags,
   getFeatureFlag,
   updateFeatureFlag,
@@ -33,6 +36,12 @@ router.get("/backups", ...adminOnly, listBackups);
 router.get("/backup/download/:file", ...adminOnly, downloadBackup);
 router.post("/backups/:folder/restore", ...adminOnly, restoreBackup);
 router.delete("/backups/:folder", ...adminOnly, deleteBackup);
+
+// 🧹 Data cleanup (admin only). Preview is read-only; execute requires a
+// matching preview token.
+router.get("/cleanup/:collection/date-fields", ...adminOnly, getCleanupDateFields);
+router.post("/cleanup/preview", ...adminOnly, previewCleanup);
+router.post("/cleanup/execute", ...adminOnly, executeCleanup);
 
 router.get("/feature-flags", authenticate, getFeatureFlags);
 

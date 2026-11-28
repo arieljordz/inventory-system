@@ -24,6 +24,25 @@ export const restoreBackup = (folder, collections) =>
 export const deleteBackup = (folder) =>
   api.delete(`/api/settings/backups/${encodeURIComponent(folder)}`);
 
+// ---------- Data cleanup ----------
+
+// Date fields available for date-range cleanup in a collection
+export const getCleanupDateFields = (collection) =>
+  api.get(`/api/settings/cleanup/${encodeURIComponent(collection)}/date-fields`);
+
+// Read-only preview of records matching the criteria
+export const previewCleanup = (criteria, page = 1, limit = 20) =>
+  api.post("/api/settings/cleanup/preview", { ...criteria, page, limit });
+
+// Delete records; needs the token, timestamp and count from a matching preview
+export const executeCleanup = (criteria, { previewToken, issuedAt, totalCount }) =>
+  api.post("/api/settings/cleanup/execute", {
+    ...criteria,
+    previewToken,
+    issuedAt,
+    expectedCount: totalCount,
+  });
+
 export const getFeatureFlags = () => api.get("/api/settings/feature-flags");
 
 export const getFeatureFlag = (key) =>
