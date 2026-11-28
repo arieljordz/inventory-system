@@ -1,164 +1,137 @@
 // controllers/settingsController.js
+import fs from "fs";
 import Settings from "../models/Settings.js";
 import Order from "../models/Order.js";
 import { logAudit } from "../utils/auditLogger.js";
 import FeatureFlag from "../models/FeatureFlag.js";
+import { auditContext } from "../utils/requestUtils.js";
 import {
-  MongoClient,
-  ObjectId,
-  Binary,
-  Decimal128,
-  Long,
-  Double,
-  Int32,
-} from "mongodb";
-import fs from "fs";
-import path from "path";
-import dotenv from "dotenv";
+  BackupTypeEnum,
+  listCollectionNames,
+  createBackup,
+  listBackups as listSavedBackups,
+  deleteBackup as removeBackup,
+  restoreBackup as runRestore,
+  resolveBackupPath,
+} from "../utils/backupUtils.js";
 
-dotenv.config();
+// Send BackupError statuses (400/404/409) as-is, anything else as 500
+const sendBackupError = (res, error, fallback) => {
+  if (!error.status) console.error(`${fallback}:`, error);
+  res.status(error.status || 500).json({ error: error.status ? error.message : fallback });
+};
 
-const BACKUP_URI = process.env.BACKUP_URI;
-const BACKUP_DIR = path.resolve("./backups");
-
-// Get all collection names
+// GET /settings/collections - collection names in the app database
 export const getCollections = async (req, res) => {
-  const client = new MongoClient(BACKUP_URI);
   try {
-    await client.connect();
-    const db = client.db();
-
-    const collections = await db.listCollections().toArray();
-    const names = collections.map((c) => c.name);
-
-    res.status(200).json(names);
-  } catch (err) {
-    console.error("Get collections error:", err.message);
-    res.status(500).json({ error: "Failed to fetch collections" });
-  } finally {
-    await client.close();
+    res.status(200).json(await listCollectionNames());
+  } catch (error) {
+    sendBackupError(res, error, "Failed to fetch collections");
   }
 };
 
-// Transform function (Extended JSON types)
-function transformToExtendedJSON(value) {
-  if (value instanceof ObjectId) return { $oid: value.toString() };
-  if (value instanceof Date) return { $date: value.toISOString() };
-  if (value instanceof Int32) return { $numberInt: value.toString() };
-  if (value instanceof Long) return { $numberLong: value.toString() };
-  if (value instanceof Double)
-    return { $numberDouble: value.valueOf().toString() };
-  if (value instanceof Decimal128) return { $numberDecimal: value.toString() };
-  if (value instanceof Binary) {
-    return {
-      $binary: {
-        base64: value.buffer.toString("base64"),
-        subType: value.sub_type.toString(16).padStart(2, "0"),
-      },
-    };
-  }
-  if (Array.isArray(value)) return value.map(transformToExtendedJSON);
-  if (value && typeof value === "object") {
-    const transformed = {};
-    for (const key in value)
-      transformed[key] = transformToExtendedJSON(value[key]);
-    return transformed;
-  }
-  return value;
-}
-
-// Format timestamp folder name
-function formatTimestampToDateTime(timestamp) {
-  const date = new Date(timestamp);
-  return `${date.getFullYear()}${String(date.getMonth() + 1).padStart(
-    2,
-    "0"
-  )}${String(date.getDate()).padStart(2, "0")}_${String(
-    date.getHours()
-  ).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}${String(
-    date.getSeconds()
-  ).padStart(2, "0")}`;
-}
-
-// Format suffix for JSON filenames (_MMDDYYYY)
-function formatDateSuffix() {
-  const now = new Date();
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const dd = String(now.getDate()).padStart(2, "0");
-  const yyyy = now.getFullYear();
-  return `_${mm}${dd}${yyyy}`;
-}
-
-// Manual Backup Endpoint (creates timestamped folder + JSON files)
+// POST /settings/backup - { collections: ["products", ...] | ["all"] }
 export const backupCollections = async (req, res) => {
-  const client = new MongoClient(BACKUP_URI);
-
   try {
-    await client.connect();
-    const db = client.db();
+    const manifest = await createBackup({
+      collections: req.body?.collections,
+      type: BackupTypeEnum.MANUAL,
+      userId: req.user?._id,
+    });
 
-    const { collections } = req.body; // ["products","orders"] or ["all"]
+    await logAudit({
+      ...auditContext(req),
+      action: "CREATE_BACKUP",
+      description: `Backed up ${manifest.collections.length} collection(s) to ${manifest.folder}`,
+      collectionName: "Backup",
+      after: manifest,
+    });
 
-    const allCollections = await db.listCollections().toArray();
-    let collectionNames = allCollections.map((c) => c.name);
+    // Same response shape as before, plus the manifest fields
+    res.status(200).json({
+      message: "Backup completed",
+      backups: manifest.collections,
+      folder: manifest.folder,
+      type: manifest.type,
+      createdAt: manifest.createdAt,
+    });
+  } catch (error) {
+    sendBackupError(res, error, "Backup failed");
+  }
+};
 
-    const selected = collections.includes("all")
-      ? collectionNames
-      : collections;
+// GET /settings/backups - saved backups, newest first
+export const listBackups = async (req, res) => {
+  try {
+    res.status(200).json(listSavedBackups());
+  } catch (error) {
+    sendBackupError(res, error, "Failed to list backups");
+  }
+};
 
-    if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR);
+// GET /settings/backup/download/:file - one backup JSON file
+export const downloadBackup = async (req, res) => {
+  try {
+    const filePath = resolveBackupPath(req.params.file);
+    if (!filePath.endsWith(".json") || !fs.existsSync(filePath)) {
+      return res.status(404).json({ error: "File not found" });
+    }
+    res.download(filePath);
+  } catch (error) {
+    sendBackupError(res, error, "Download failed");
+  }
+};
 
-    const folderName = `backups_${formatTimestampToDateTime(Date.now())}`;
-    const folderPath = path.join(BACKUP_DIR, folderName);
-    if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath);
-
-    const backups = [];
-
-    for (const name of selected) {
-      const docs = await db.collection(name).find({}).toArray();
-      const transformedDocs = docs.map(transformToExtendedJSON);
-
-      // ✅ Add suffix like _09052025
-      const fileName = `${name}${formatDateSuffix()}.json`;
-      const filePath = path.join(folderPath, fileName);
-
-      fs.writeFileSync(
-        filePath,
-        JSON.stringify(transformedDocs, null, 2),
-        "utf-8"
-      );
-
-      const relativePath = path.join(folderName, fileName).replace(/\\/g, "/");
-
-      backups.push({
-        collection: name,
-        file: relativePath,
-        count: docs.length,
-      });
+// POST /settings/backups/:folder/restore - { collections: [...] | ["all"], confirm: "<folder>" }
+export const restoreBackup = async (req, res) => {
+  const { folder } = req.params;
+  try {
+    // Require the caller to repeat the backup name, so a stray request
+    // can never overwrite data
+    if (req.body?.confirm !== folder) {
+      return res.status(400).json({ error: "Restore not confirmed" });
     }
 
-    res
-      .status(200)
-      .json({ message: "Backup completed", backups, folder: folderName });
-  } catch (err) {
-    console.error("Backup error:", err.message);
-    res.status(500).json({ error: "Backup failed" });
-  } finally {
-    await client.close();
+    const result = await runRestore({
+      folder,
+      collections: req.body?.collections,
+      userId: req.user?._id,
+    });
+
+    await logAudit({
+      ...auditContext(req),
+      action: "RESTORE_BACKUP",
+      description: `Restored ${result.restored.map((r) => r.collection).join(", ") || "nothing"} from ${folder}${
+        result.preRestoreBackup ? ` (previous data saved to ${result.preRestoreBackup})` : ""
+      }`,
+      collectionName: "Backup",
+      after: result,
+    });
+
+    res.status(result.failed.length ? 207 : 200).json({
+      message: result.failed.length ? "Restore finished with errors" : "Restore completed",
+      ...result,
+    });
+  } catch (error) {
+    sendBackupError(res, error, "Restore failed");
   }
 };
 
-// Download a single backup JSON file
-export const downloadBackup = async (req, res) => {
-  const file = req.params.file;
-  const safePath = path.normalize(file).replace(/^(\.\.(\/|\\|$))+/, "");
-  const filePath = path.join(BACKUP_DIR, safePath);
-
-  if (!fs.existsSync(filePath)) {
-    return res.status(404).json({ error: "File not found" });
+// DELETE /settings/backups/:folder
+export const deleteBackup = async (req, res) => {
+  const { folder } = req.params;
+  try {
+    removeBackup(folder);
+    await logAudit({
+      ...auditContext(req),
+      action: "DELETE_BACKUP",
+      description: `Deleted backup ${folder}`,
+      collectionName: "Backup",
+    });
+    res.status(200).json({ message: "Backup deleted" });
+  } catch (error) {
+    sendBackupError(res, error, "Delete failed");
   }
-
-  res.download(filePath);
 };
 
 // Feature Flags End Points

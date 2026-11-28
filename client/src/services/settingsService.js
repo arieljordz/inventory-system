@@ -11,6 +11,19 @@ export const downloadBackup = (filePath) =>
 
 export const getCollections = () => api.get("/api/settings/collections");
 
+// Saved backups, newest first
+export const listBackups = () => api.get("/api/settings/backups");
+
+// Restore collections from a backup; `confirm` must equal the backup folder name
+export const restoreBackup = (folder, collections) =>
+  api.post(`/api/settings/backups/${encodeURIComponent(folder)}/restore`, {
+    collections,
+    confirm: folder,
+  });
+
+export const deleteBackup = (folder) =>
+  api.delete(`/api/settings/backups/${encodeURIComponent(folder)}`);
+
 export const getFeatureFlags = () => api.get("/api/settings/feature-flags");
 
 export const getFeatureFlag = (key) =>

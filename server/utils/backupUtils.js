@@ -1,0 +1,307 @@
+// utils/backupUtils.js
+// Database backup and restore.
+//
+// Layout on disk (unchanged from before, plus a manifest):
+//   backups/backups_YYYYMMDD_HHmmss/
+//     <collection>_MMDDYYYY.json   - one MongoDB Extended JSON array per collection
+//     manifest.json                - what the backup contains (new; older
+//                                    backups without it are still readable)
+import fs from "fs";
+import path from "path";
+import { once } from "events";
+import moment from "moment-timezone";
+import mongoose from "mongoose";
+import { BSON } from "mongodb";
+
+const { EJSON } = BSON;
+
+export const BACKUP_DIR = path.resolve("./backups");
+const TIMEZONE = "Asia/Manila";
+const MANIFEST = "manifest.json";
+const FOLDER_PATTERN = /^backups_\d{8}_\d{6}(?:_\d+)?$/;
+const RESTORE_BATCH_SIZE = 1000;
+
+// Collections that must never be overwritten by a restore. The audit log has
+// to survive restores so there is a record of who restored what.
+export const RESTORE_BLOCKED = new Set(["auditlogs"]);
+
+export const BackupTypeEnum = Object.freeze({
+  MANUAL: "manual",
+  DAILY: "daily",
+  PRE_RESTORE: "pre-restore",
+});
+
+export class BackupError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// ---------- Helpers ----------
+
+const getDb = (db) => db || mongoose.connection.db;
+
+// Only one backup/restore at a time per server process
+let activeJob = null;
+const runExclusive = async (label, fn) => {
+  if (activeJob) {
+    throw new BackupError(409, `A ${activeJob} is already running. Try again when it finishes.`);
+  }
+  activeJob = label;
+  try {
+    return await fn();
+  } finally {
+    activeJob = null;
+  }
+};
+
+// Resolve a path inside BACKUP_DIR, rejecting anything that escapes it
+export const resolveBackupPath = (relativePath = "") => {
+  const resolved = path.resolve(BACKUP_DIR, relativePath);
+  if (resolved !== BACKUP_DIR && !resolved.startsWith(BACKUP_DIR + path.sep)) {
+    throw new BackupError(400, "Invalid backup path");
+  }
+  return resolved;
+};
+
+const assertFolderName = (folder) => {
+  if (!FOLDER_PATTERN.test(folder || "")) throw new BackupError(400, "Invalid backup name");
+};
+
+// Collection name from "<name>_MMDDYYYY.json"
+const collectionFromFile = (file) => file.match(/^(.+)_\d{8}\.json$/)?.[1] ?? null;
+
+export const listCollectionNames = async (db) => {
+  const collections = await getDb(db).listCollections({}, { nameOnly: true }).toArray();
+  return collections
+    .map((c) => c.name)
+    .filter((name) => !name.startsWith("system.") && !name.includes("__restore_"))
+    .sort();
+};
+
+// Stream a collection to a JSON array file without loading it into memory
+const writeCollectionFile = async (collection, filePath) => {
+  const stream = fs.createWriteStream(filePath, { encoding: "utf-8" });
+  let count = 0;
+  try {
+    stream.write("[\n");
+    // promoteValues: false keeps BSON number types (a double 5.0 would
+    // otherwise come back as the JS number 5 and be written as an int)
+    for await (const doc of collection.find({}, { promoteValues: false })) {
+      // Canonical Extended JSON keeps exact types (int vs double, dates, ids)
+      const chunk = `${count ? ",\n" : ""}${EJSON.stringify(doc, { relaxed: false })}`;
+      if (!stream.write(chunk)) await once(stream, "drain");
+      count++;
+    }
+    stream.end("\n]\n");
+    await once(stream, "finish");
+    return count;
+  } catch (error) {
+    stream.destroy();
+    throw error;
+  }
+};
+
+const newFolderName = () => {
+  const base = `backups_${moment().tz(TIMEZONE).format("YYYYMMDD_HHmmss")}`;
+  let name = base;
+  for (let i = 2; fs.existsSync(path.join(BACKUP_DIR, name)); i++) name = `${base}_${i}`;
+  return name;
+};
+
+const folderSize = (folderPath) =>
+  fs.readdirSync(folderPath).reduce((sum, f) => sum + fs.statSync(path.join(folderPath, f)).size, 0);
+
+// Read a backup's manifest, or rebuild one for older backups that lack it
+const readManifest = (folder) => {
+  const folderPath = resolveBackupPath(folder);
+  const manifestPath = path.join(folderPath, MANIFEST);
+  if (fs.existsSync(manifestPath)) {
+    return JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+  }
+
+  const [, date, time] = folder.match(/^backups_(\d{8})_(\d{6})/) || [];
+  return {
+    folder,
+    type: BackupTypeEnum.MANUAL,
+    createdAt: date ? moment.tz(`${date}${time}`, "YYYYMMDDHHmmss", TIMEZONE).toISOString() : null,
+    createdBy: null,
+    collections: fs
+      .readdirSync(folderPath)
+      .map((file) => ({ collection: collectionFromFile(file), file: `${folder}/${file}`, count: null }))
+      .filter((c) => c.collection),
+  };
+};
+
+// ---------- Backup ----------
+
+/**
+ * Back up collections to a new timestamped folder.
+ * @param {object} options
+ * @param {string[]} options.collections  names, or ["all"]
+ * @param {string}   options.type         BackupTypeEnum value
+ * @param {*}        options.userId       who started it (null for the daily job)
+ */
+const createBackupUnlocked = async ({ collections, type = BackupTypeEnum.MANUAL, userId = null, db }) => {
+  const database = getDb(db);
+  const existing = await listCollectionNames(database);
+
+  if (!Array.isArray(collections) || collections.length === 0) {
+    throw new BackupError(400, "Select at least one collection to back up");
+  }
+  const selected = collections.includes("all")
+    ? existing
+    : [...new Set(collections)].filter((name) => existing.includes(name));
+  if (selected.length === 0) {
+    throw new BackupError(400, "None of the selected collections exist");
+  }
+
+  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const folder = newFolderName();
+  const folderPath = path.join(BACKUP_DIR, folder);
+  fs.mkdirSync(folderPath);
+
+  const dateSuffix = moment().tz(TIMEZONE).format("MMDDYYYY");
+  const backups = [];
+  try {
+    for (const name of selected) {
+      const fileName = `${name}_${dateSuffix}.json`;
+      const count = await writeCollectionFile(database.collection(name), path.join(folderPath, fileName));
+      backups.push({ collection: name, file: `${folder}/${fileName}`, count });
+    }
+
+    const manifest = {
+      folder,
+      type,
+      createdAt: new Date().toISOString(),
+      createdBy: userId ? String(userId) : null,
+      collections: backups,
+    };
+    fs.writeFileSync(path.join(folderPath, MANIFEST), JSON.stringify(manifest, null, 2));
+    return manifest;
+  } catch (error) {
+    // Don't leave a half-written backup behind (the old code left empty folders)
+    fs.rmSync(folderPath, { recursive: true, force: true });
+    throw error;
+  }
+};
+
+export const createBackup = (options) =>
+  runExclusive("backup", () => createBackupUnlocked(options));
+
+// ---------- List / delete ----------
+
+export const listBackups = () => {
+  if (!fs.existsSync(BACKUP_DIR)) return [];
+
+  return fs
+    .readdirSync(BACKUP_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && FOLDER_PATTERN.test(entry.name))
+    .map((entry) => {
+      const manifest = readManifest(entry.name);
+      const counts = manifest.collections.map((c) => c.count);
+      return {
+        ...manifest,
+        sizeBytes: folderSize(resolveBackupPath(entry.name)),
+        totalDocuments: counts.every((c) => c != null) ? counts.reduce((a, b) => a + b, 0) : null,
+      };
+    })
+    // Empty folders (e.g. from failed runs under the old code) are not real backups
+    .filter((backup) => backup.collections.length > 0)
+    .sort((a, b) => b.folder.localeCompare(a.folder));
+};
+
+export const deleteBackup = (folder) => {
+  assertFolderName(folder);
+  const folderPath = resolveBackupPath(folder);
+  if (!fs.existsSync(folderPath)) throw new BackupError(404, "Backup not found");
+  fs.rmSync(folderPath, { recursive: true, force: true });
+};
+
+// ---------- Restore ----------
+
+// Copy secondary indexes (unique ones included) from one collection to another
+const copyIndexes = async (database, fromName, toName) => {
+  const exists = (await database.listCollections({ name: fromName }).toArray()).length > 0;
+  if (!exists) return;
+
+  const indexes = await database.collection(fromName).indexes();
+  for (const { key, name, v, ns, ...options } of indexes) {
+    if (name === "_id_") continue;
+    await database.collection(toName).createIndex(key, { name, ...options });
+  }
+};
+
+// Load one backup file into a collection, replacing its contents.
+// Data goes into a temporary collection first and is swapped in with a single
+// rename, so a failure part-way leaves the live collection untouched.
+const restoreCollection = async (database, name, filePath) => {
+  const docs = EJSON.parse(fs.readFileSync(filePath, "utf-8"), { relaxed: false });
+  if (!Array.isArray(docs)) throw new Error(`${path.basename(filePath)} is not a backup array`);
+
+  const tempName = `${name}__restore_${Date.now()}`;
+  await database.createCollection(tempName);
+  try {
+    const temp = database.collection(tempName);
+    for (let i = 0; i < docs.length; i += RESTORE_BATCH_SIZE) {
+      await temp.insertMany(docs.slice(i, i + RESTORE_BATCH_SIZE), { ordered: true });
+    }
+    await copyIndexes(database, name, tempName);
+    await temp.rename(name, { dropTarget: true });
+    return docs.length;
+  } catch (error) {
+    await database.collection(tempName).drop().catch(() => {});
+    throw error;
+  }
+};
+
+/**
+ * Restore collections from a backup into the app database.
+ * A "pre-restore" backup of the same collections is taken first so the
+ * restore can be undone by restoring that backup.
+ */
+export const restoreBackup = ({ folder, collections, userId = null, db }) =>
+  runExclusive("restore", async () => {
+    assertFolderName(folder);
+    const database = getDb(db);
+    if (!fs.existsSync(resolveBackupPath(folder))) throw new BackupError(404, "Backup not found");
+
+    const available = readManifest(folder).collections;
+    const wanted =
+      !Array.isArray(collections) || collections.includes("all")
+        ? available.map((c) => c.collection)
+        : collections;
+
+    const blocked = wanted.filter((name) => RESTORE_BLOCKED.has(name));
+    if (blocked.length && Array.isArray(collections) && !collections.includes("all")) {
+      throw new BackupError(400, `These collections cannot be restored: ${blocked.join(", ")}`);
+    }
+
+    const targets = available.filter(
+      (c) => wanted.includes(c.collection) && !RESTORE_BLOCKED.has(c.collection)
+    );
+    if (targets.length === 0) {
+      throw new BackupError(400, "No restorable collections selected from this backup");
+    }
+
+    // Safety net: back up current data for these collections first
+    const existing = await listCollectionNames(database);
+    const toSave = targets.map((t) => t.collection).filter((name) => existing.includes(name));
+    const preRestore = toSave.length
+      ? await createBackupUnlocked({ collections: toSave, type: BackupTypeEnum.PRE_RESTORE, userId, db: database })
+      : null;
+
+    const restored = [];
+    const failed = [];
+    for (const { collection, file } of targets) {
+      try {
+        const count = await restoreCollection(database, collection, resolveBackupPath(file));
+        restored.push({ collection, count });
+      } catch (error) {
+        failed.push({ collection, reason: error.message });
+      }
+    }
+
+    return { folder, restored, failed, preRestoreBackup: preRestore?.folder ?? null };
+  });

@@ -19,9 +19,10 @@ const auditLogSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // Optional: some actions (backups, restores) are not tied to one document
     documentId: {
       type: mongoose.Schema.Types.ObjectId,
-      required: true,
+      required: false,
     },
     before: {
       type: Object,
