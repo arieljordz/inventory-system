@@ -50,6 +50,7 @@ export const googleLogin = async (req, res) => {
       email: user.email,
       picture: user.picture,
       isVerified: user.isVerified,
+      role: user.role,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     });
@@ -71,6 +72,7 @@ export const getMe = (req, res) => {
     email: req.user.email,
     picture: req.user.picture,
     isVerified: req.user.isVerified,
+    role: req.user.role,
     createdAt: req.user.createdAt,
     updatedAt: req.user.updatedAt,
   });

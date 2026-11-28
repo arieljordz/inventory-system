@@ -8,6 +8,7 @@ import { useAxiosInterceptor } from "./hooks/useAxiosInterceptor";
 
 // Layout
 import MainLayout from "./layouts/MainLayout";
+import AdminRoute from "./components/AdminRoute";
 
 // Pages
 import LoginPage from "./pages/Login/LoginPage";
@@ -51,7 +52,14 @@ function App() {
             <Route path="/cost-profits" element={<ProfitsPage />} />
             <Route path="/price-adjustments" element={<AdjustmentsPage />} />
             <Route path="/users" element={<UsersPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route
+              path="/settings"
+              element={
+                <AdminRoute>
+                  <SettingsPage />
+                </AdminRoute>
+              }
+            />
             <Route path="/auditlogs" element={<AuditLogPage />} />
           </Route>
         </Routes>
