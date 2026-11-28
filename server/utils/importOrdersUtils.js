@@ -1,11 +1,10 @@
-import moment from "moment-timezone";
-import path from "path";
 import Product from "../models/Product.js";
 import Order from "../models/Order.js";
 import InventoryDetail from "../models/InventoryDetail.js";
 import { StatusEnum } from "../enums/enums.js";
 import { logAudit } from "./auditLogger.js";
 import { updateItemQuantities } from "./itemQuantityUtils.js";
+import { auditContext } from "./requestUtils.js";
 
 // --- Platform configuration for orders---
 export const orderPlatformConfigs = {
@@ -96,30 +95,25 @@ export const handleReimportOrder = async ({
     existingOrder.quantity = quantity;
     existingOrder.price = price;
     existingOrder.orderNumber = orderNumber;
-    await existingOrder.save();
 
-    const inventoryDetail = await InventoryDetail.findOne({
-      order: existingOrder._id,
-    });
-
-    if (inventoryDetail) {
-      inventoryDetail.quantity = quantity;
-      inventoryDetail.remarks = `Adjusted order - Order ID: ${platformOrderId}`;
-      await inventoryDetail.save();
-    }
-
-    const updatedProduct = await Product.findById(product._id);
+    const [, inventoryDetail, updatedProduct] = await Promise.all([
+      existingOrder.save(),
+      InventoryDetail.findOneAndUpdate(
+        { order: existingOrder._id },
+        { quantity, remarks: `Adjusted order - Order ID: ${platformOrderId}` },
+        { new: true, runValidators: true }
+      ),
+      Product.findById(product._id),
+    ]);
 
     await logAudit({
+      ...auditContext(req),
       action: "REIMPORT_ORDER",
-      user: req.user?._id || null,
       description: `Adjusted imported order from ${platform} with Order ID: ${platformOrderId}`,
       collectionName: "Order",
       documentId: existingOrder._id,
       before: { oldQuantity: oldQty },
       after: { newQuantity: quantity },
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
     return {
@@ -183,6 +177,9 @@ export const handleNewOrder = async ({
       courier,
     });
   } catch (err) {
+    // Remove the order we just created. Leaving it made a later re-import see
+    // it as "already imported", so its stock was never deducted.
+    await Order.deleteOne({ _id: order._id });
     return {
       type: "skipped",
       data: {
@@ -192,29 +189,28 @@ export const handleNewOrder = async ({
     };
   }
 
-  const inventoryDetail = await InventoryDetail.create({
-    product: product._id,
-    order: order._id,
-    movementType: "OUT",
-    quantity,
-    courier,
-    platform,
-    status: StatusEnum.ON_PROCESS,
-    remarks: `On process - Order ID: ${platformOrderId}`,
-  });
-
-  const updatedProduct = await Product.findById(product._id);
+  const [inventoryDetail, updatedProduct] = await Promise.all([
+    InventoryDetail.create({
+      product: product._id,
+      order: order._id,
+      movementType: "OUT",
+      quantity,
+      courier,
+      platform,
+      status: StatusEnum.ON_PROCESS,
+      remarks: `On process - Order ID: ${platformOrderId}`,
+    }),
+    Product.findById(product._id),
+  ]);
 
   await logAudit({
+    ...auditContext(req),
     action: "IMPORT_ORDER",
-    user: req.user?._id || null,
     description: `Imported order from ${platform} with Order ID: ${platformOrderId}`,
     collectionName: "Order",
     documentId: order._id,
     before: null,
     after: { order, inventoryDetail, product: updatedProduct },
-    ip: req.ip,
-    userAgent: req.headers["user-agent"],
   });
 
   return {

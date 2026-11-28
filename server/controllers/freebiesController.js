@@ -1,90 +1,70 @@
 // controllers/freebiesController.js
-import Item from "../models/Item.js";
 import ItemMovement from "../models/ItemMovement.js";
 import FreebiesTransaction from "../models/FreebiesTransaction.js";
 import { logAudit } from "../utils/auditLogger.js";
 import { getCurrentMonthRange } from "../utils/dateUtils.js";
+import { auditContext } from "../utils/requestUtils.js";
+import { deductCartStock, getTopItemSummary } from "../utils/cartStockUtils.js";
 
 export const createFreebiesTransaction = async (req, res) => {
   try {
     const { items, buyerName } = req.body;
+    const userId = req.user?._id;
+    const audit = auditContext(req);
 
-    if (!items?.length) {
-      return res.status(400).json({ message: "No items provided" });
-    }
+    // Validates the whole cart first; never leaves stock partially deducted
+    const lines = await deductCartStock(items);
 
-    const transactionItems = [];
-
-    for (const { itemId, quantity } of items) {
-      const item = await Item.findById(itemId);
-      if (!item) return res.status(404).json({ message: "Item not found" });
-      if (item.quantity < quantity)
-        return res
-          .status(400)
-          .json({ message: `Insufficient stock for ${item.name}` });
-
-      const before = item.toObject();
-
-      // Deduct stock
-      item.quantity -= quantity;
-      await item.save();
-
-      // Record inventory movement (price = 0 for freebies)
-      await ItemMovement.create({
-        item: item._id,
-        type: "OUT",
-        quantity,
-        price: 0, // FREEBIE
-        balanceAfter: item.quantity,
-        reference: "FREEBIES",
-        remarks: `Freebie issued to ${buyerName || "Customer"}`,
-        createdBy: req.user?._id,
-      });
-
-      // Store transaction item with reference price for reporting
-      transactionItems.push({
-        item: item._id,
-        quantity,
-        price: 0, // required for schema
-        total: 0, // required for schema
-        referencePrice: item.retailPrice,
-        referenceTotal: item.retailPrice * quantity,
-      });
-
+    const [transaction] = await Promise.all([
+      FreebiesTransaction.create({
+        items: lines.map(({ item, quantity }) => ({
+          item: item._id,
+          quantity,
+          price: 0, // required for schema
+          total: 0, // required for schema
+          referencePrice: item.retailPrice,
+          referenceTotal: item.retailPrice * quantity,
+        })),
+        totalAmount: 0, // always zero for freebies
+        buyerName: buyerName || "Freebies Customer",
+        paymentMethod: "FREEBIE",
+        isFreebie: true,
+        createdBy: userId,
+      }),
+      // Inventory movements (price = 0 for freebies)
+      ItemMovement.create(
+        lines.map(({ item, quantity, balanceAfter }) => ({
+          item: item._id,
+          type: "OUT",
+          quantity,
+          price: 0,
+          balanceAfter,
+          reference: "FREEBIES",
+          remarks: `Freebie issued to ${buyerName || "Customer"}`,
+          createdBy: userId,
+        }))
+      ),
       // Audit per item
-      await logAudit({
-        action: "FREEBIE_ITEM_OUT",
-        user: req.user?._id,
-        description: `Freebie issued: ${item.name} x${quantity}`,
-        collectionName: "Item",
-        documentId: item._id,
-        before,
-        after: item.toObject(),
-        ip: req.ip,
-        userAgent: req.headers["user-agent"],
-      });
-    }
+      ...lines.map(({ item, quantity, before, after }) =>
+        logAudit({
+          ...audit,
+          action: "FREEBIE_ITEM_OUT",
+          description: `Freebie issued: ${item.name} x${quantity}`,
+          collectionName: "Item",
+          documentId: item._id,
+          before,
+          after,
+        })
+      ),
+    ]);
 
-    // Create Freebies transaction (totalAmount = 0)
-    const transaction = await FreebiesTransaction.create({
-      items: transactionItems,
-      totalAmount: 0, // always zero for freebies
-      buyerName: buyerName || "Freebies Customer",
-      paymentMethod: "FREEBIE",
-      isFreebie: true,
-      createdBy: req.user?._id,
-    });
-
-    // Audit transaction
     await logAudit({
+      ...audit,
       action: "CREATE_FREEBIES_TRANSACTION",
-      user: req.user?._id,
       description: `Freebie transaction created for ${buyerName || "Customer"}`,
       collectionName: "FreebiesTransaction",
       documentId: transaction._id,
       after: transaction.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
     res.status(201).json({
@@ -92,8 +72,8 @@ export const createFreebiesTransaction = async (req, res) => {
       transaction,
     });
   } catch (error) {
-    console.error("❌ Freebie Error:", error);
-    res.status(500).json({ message: error.message });
+    if (!error.status) console.error("❌ Freebie Error:", error);
+    res.status(error.status || 500).json({ message: error.message });
   }
 };
 
@@ -101,7 +81,7 @@ export const getMonthlyFreebiesStats = async (req, res) => {
   try {
     const { start, end } = getCurrentMonthRange();
 
-    const stats = await FreebiesTransaction.aggregate([
+    const [stats] = await FreebiesTransaction.aggregate([
       { $match: { isFreebie: true, createdAt: { $gte: start, $lte: end } } },
       {
         $facet: {
@@ -116,12 +96,7 @@ export const getMonthlyFreebiesStats = async (req, res) => {
           ],
           topItem: [
             { $unwind: "$items" },
-            {
-              $group: {
-                _id: "$items.item",
-                totalQty: { $sum: "$items.quantity" },
-              },
-            },
+            { $group: { _id: "$items.item", totalQty: { $sum: "$items.quantity" } } },
             { $sort: { totalQty: -1 } },
             { $limit: 1 },
           ],
@@ -129,34 +104,18 @@ export const getMonthlyFreebiesStats = async (req, res) => {
       },
     ]);
 
-    const summary = stats[0]?.summary[0] || {
-      transactionCount: 0,
-      totalReferenceValue: 0,
-    };
-
+    const summary = stats?.summary[0] || { transactionCount: 0, totalReferenceValue: 0 };
     const avgTransactionValue =
       summary.transactionCount > 0
         ? summary.totalReferenceValue / summary.transactionCount
         : 0;
-
-    let topSellingItem = null;
-    if (stats[0]?.topItem[0]?._id) {
-      const item = await Item.findById(stats[0].topItem[0]._id).select(
-        "name sku"
-      );
-      topSellingItem = {
-        name: item?.name || "Unknown",
-        sku: item?.sku || "",
-        quantity: stats[0].topItem[0].totalQty,
-      };
-    }
 
     res.json({
       range: { start, end },
       transactionCount: summary.transactionCount,
       totalReferenceValue: summary.totalReferenceValue,
       avgTransactionValue,
-      topSellingItem,
+      topSellingItem: await getTopItemSummary(stats?.topItem[0], "Unknown"),
     });
   } catch (error) {
     console.error("❌ Freebies stats error:", error);

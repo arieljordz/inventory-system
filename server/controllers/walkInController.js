@@ -1,89 +1,53 @@
 // controllers/walkInController.js
-import moment from "moment-timezone";
-import Item from "../models/Item.js";
 import ItemMovement from "../models/ItemMovement.js";
 import WalkInTransaction from "../models/WalkInTransaction.js";
 import { logAudit } from "../utils/auditLogger.js";
 import { getCurrentMonthRange } from "../utils/dateUtils.js";
+import { auditContext } from "../utils/requestUtils.js";
+import { deductCartStock, getTopItemSummary } from "../utils/cartStockUtils.js";
 
 export const createWalkInTransaction = async (req, res) => {
   try {
     const { items, buyerName, paymentMethod } = req.body;
+    const userId = req.user?._id;
 
-    if (!items || items.length === 0) {
-      return res.status(400).json({ message: "No items provided" });
-    }
+    // Validates the whole cart first; never leaves stock partially deducted
+    const lines = await deductCartStock(items);
 
-    let totalAmount = 0;
-    const transactionItems = [];
+    const transactionItems = lines.map(({ item, quantity }) => ({
+      item: item._id,
+      quantity,
+      price: item.price,
+      total: item.price * quantity,
+    }));
+    const totalAmount = transactionItems.reduce((sum, line) => sum + line.total, 0);
 
-    for (const cartItem of items) {
-      const { itemId, quantity } = cartItem;
-      const item = await Item.findById(itemId);
-      if (!item) throw new Error("Item not found");
-      if (item.quantity < quantity)
-        throw new Error(`Insufficient stock for ${item.name}`);
+    const [walkInTransaction] = await Promise.all([
+      WalkInTransaction.create({
+        items: transactionItems,
+        totalAmount,
+        buyerName: buyerName || "Walk-in Customer",
+        paymentMethod: paymentMethod || "Cash",
+        createdBy: userId,
+      }),
+      // create() with an array still runs the save hooks (totalValue, etc.)
+      ItemMovement.create(
+        lines.map(({ item, quantity, balanceAfter }) => ({
+          item: item._id,
+          type: "OUT",
+          quantity,
+          price: item.price,
+          balanceAfter,
+          reference: "WALK_IN",
+          remarks: `Walk-in purchase by ${buyerName || "Customer"}`,
+          createdBy: userId,
+        }))
+      ),
+    ]);
 
-      const before = item.toObject(); // snapshot before update
-
-      // deduct stock
-      item.quantity -= quantity;
-      await item.save();
-
-      const lineTotal = item.price * quantity;
-      totalAmount += lineTotal;
-
-      // record movement
-      const movement = new ItemMovement({
-        item: item._id,
-        type: "OUT",
-        quantity,
-        price: item.price,
-        balanceAfter: item.quantity,
-        reference: "WALK_IN",
-        remarks: `Walk-in purchase by ${buyerName || "Customer"}`,
-        createdBy: req.user?._id,
-      });
-
-      await movement.save();
-
-      // log audit
-      // await logAudit({
-      //   action: "WALKIN_SALE",
-      //   user: req.user?._id,
-      //   description: `Walk-in sale: ${item.name}, qty: ${quantity}, new balance: ${item.quantity}`,
-      //   collectionName: "Item",
-      //   documentId: item._id,
-      //   before,
-      //   after: item.toObject(),
-      //   ip: req.ip,
-      //   userAgent: req.headers["user-agent"],
-      // });
-
-      // record in transaction
-      transactionItems.push({
-        item: item._id,
-        quantity,
-        price: item.price,
-        total: lineTotal,
-      });
-    }
-
-    // create transaction record
-    const walkInTransaction = new WalkInTransaction({
-      items: transactionItems,
-      totalAmount,
-      buyerName: buyerName || "Walk-in Customer",
-      paymentMethod: paymentMethod || "Cash",
-      createdBy: req.user?._id,
-    });
-
-    await walkInTransaction.save();
-
-    // log audit for transaction itself
     await logAudit({
+      ...auditContext(req),
       action: "CREATE_WALKIN_TRANSACTION",
-      user: req.user?._id,
       description: `Created walk-in transaction for ${
         buyerName || "Customer"
       } with total ₱${totalAmount}`,
@@ -91,8 +55,6 @@ export const createWalkInTransaction = async (req, res) => {
       documentId: walkInTransaction._id,
       before: null,
       after: walkInTransaction.toObject(),
-      ip: req.ip,
-      userAgent: req.headers["user-agent"],
     });
 
     res.status(201).json({
@@ -100,22 +62,17 @@ export const createWalkInTransaction = async (req, res) => {
       transaction: walkInTransaction,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    if (!error.status) console.error("❌ Walk-in Error:", error);
+    res.status(error.status || 500).json({ message: error.message });
   }
 };
 
 export const getMonthlyWalkInStats = async (req, res) => {
   try {
-    // 🔹 Current month range (timezone-aware)
     const { start: startDate, end: endDate } = getCurrentMonthRange();
 
-    // 🔹 Aggregate this month's stats
-    const stats = await WalkInTransaction.aggregate([
-      {
-        $match: {
-          createdAt: { $gte: startDate, $lte: endDate },
-        },
-      },
+    const [stats] = await WalkInTransaction.aggregate([
+      { $match: { createdAt: { $gte: startDate, $lte: endDate } } },
       {
         $facet: {
           totals: [
@@ -129,12 +86,7 @@ export const getMonthlyWalkInStats = async (req, res) => {
           ],
           topItem: [
             { $unwind: "$items" },
-            {
-              $group: {
-                _id: "$items.item", // references Item model
-                totalQty: { $sum: "$items.quantity" },
-              },
-            },
+            { $group: { _id: "$items.item", totalQty: { $sum: "$items.quantity" } } },
             { $sort: { totalQty: -1 } },
             { $limit: 1 },
           ],
@@ -142,39 +94,16 @@ export const getMonthlyWalkInStats = async (req, res) => {
       },
     ]);
 
-    // 🔹 Extract results safely
-    const totals = stats[0]?.totals[0] || {
-      totalSales: 0,
-      transactionCount: 0,
-    };
-    const topItemData = stats[0]?.topItem[0] || null;
-
-    // 🔹 Compute average transaction value
+    const totals = stats?.totals[0] || { totalSales: 0, transactionCount: 0 };
     const avgTransactionValue =
-      totals.transactionCount > 0
-        ? totals.totalSales / totals.transactionCount
-        : 0;
-
-    // 🔹 Get top-selling item details
-    let topSellingItem = null;
-    if (topItemData?._id) {
-      const item = await Item.findById(topItemData._id).select("name sku");
-      topSellingItem = {
-        name: item?.name || "Unknown Item",
-        sku: item?.sku || "",
-        quantity: topItemData.totalQty,
-      };
-    }
+      totals.transactionCount > 0 ? totals.totalSales / totals.transactionCount : 0;
 
     res.json({
-      range: {
-        start: startDate,
-        end: endDate,
-      },
+      range: { start: startDate, end: endDate },
       totalSales: totals.totalSales,
       transactionCount: totals.transactionCount,
       avgTransactionValue,
-      topSellingItem,
+      topSellingItem: await getTopItemSummary(stats?.topItem[0], "Unknown Item"),
     });
   } catch (err) {
     console.error("❌ Error getting monthly walk-in stats:", err);

@@ -46,6 +46,8 @@ const inventoryDetailSchema = new mongoose.Schema(
 
 // Per-product lookups (delete) and today's stats
 inventoryDetailSchema.index({ product: 1 });
+// Order re-import looks up the record for an order
+inventoryDetailSchema.index({ order: 1 });
 inventoryDetailSchema.index({ createdAt: 1 });
 
 export default mongoose.model("InventoryDetail", inventoryDetailSchema);

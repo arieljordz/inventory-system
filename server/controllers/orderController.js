@@ -1,15 +1,15 @@
-import moment from "moment-timezone";
 import XLSX from "xlsx";
 import Product from "../models/Product.js";
 import Order from "../models/Order.js";
 import { PlatformEnum } from "../enums/enums.js";
 import {
   normalizeString,
-  escapeRegex,
   normalizeText,
   parseOrderDate,
   normalizeHeader,
   validateFile,
+  detectHeaderRow,
+  buildFinalFieldMap,
 } from "../utils/commonUtils.js";
 import {
   orderPlatformConfigs,
@@ -18,90 +18,66 @@ import {
 } from "../utils/importOrdersUtils.js";
 import { getCurrentMonthRange } from "../utils/dateUtils.js";
 import { getEffectivePriceStage } from "../utils/priceUtils.js";
+import { getPagination, buildSearchRegexes } from "../utils/requestUtils.js";
 
 export const getAllOrders = async (req, res) => {
   try {
-    const page = Math.max(parseInt(req.query.page) || 1, 1);
-    const limit = Math.min(Math.max(parseInt(req.query.limit) || 5, 1), 100);
-    const search = normalizeText((req.query.search || "").trim());
+    const { page, limit, skip } = getPagination(req.query, 5);
+    const { search, rawRegex, normalizedRegex } = buildSearchRegexes(req.query.search);
 
-    const normalizedSearch = normalizeString(search);
-    const safeRegex = new RegExp(escapeRegex(normalizedSearch), "i");
-    const rawSafeRegex = new RegExp(escapeRegex(search), "i");
-
-    const skip = (page - 1) * limit;
-
-    // Step 1: Find matching product IDs when searching
-    let matchingProductIds = [];
-
-    if (search) {
-      matchingProductIds = await Order.db
-        .collection("products")
-        .distinct("_id", {
+    // Step 1: product IDs matching the search (orders are also searchable by product)
+    const matchingProductIds = search
+      ? await Order.db.collection("products").distinct("_id", {
           $or: [
-            { normalizedName: safeRegex },
-            { normalizedVariant: safeRegex },
-            { sku: rawSafeRegex },
-            { description: rawSafeRegex },
+            { normalizedName: normalizedRegex },
+            { normalizedVariant: normalizedRegex },
+            { sku: rawRegex },
+            { description: rawRegex },
           ],
-        });
-    }
+        })
+      : [];
 
-    // Step 2: Build order search query
     const orderConditions = [
-      { status: rawSafeRegex },
-      { platformOrderId: rawSafeRegex },
-      { orderNumber: rawSafeRegex },
+      { status: rawRegex },
+      { platformOrderId: rawRegex },
+      { orderNumber: rawRegex },
     ];
-
     if (matchingProductIds.length > 0) {
-      orderConditions.push({
-        product: { $in: matchingProductIds },
-      });
+      orderConditions.push({ product: { $in: matchingProductIds } });
     }
+    const match = search ? { $or: orderConditions } : {};
 
-    const match = search
-      ? { $or: orderConditions }
-      : {};
+    // Step 2: count, current page IDs and price mode are independent → parallel
+    const [totalOrders, pageOrders, effectivePriceStage] = await Promise.all([
+      Order.countDocuments(match),
+      Order.find(match)
+        .select("_id")
+        .sort({ orderDate: -1 })
+        .hint({ orderDate: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      getEffectivePriceStage(),
+    ]);
 
-    // Step 3: Get total matching orders
-    const totalOrders = await Order.countDocuments(match);
-
-    // Step 4: Retrieve only the current page using the orderDate index
-    const pageOrders = await Order.find(match)
-      .select("_id")
-      .sort({ orderDate: -1 })
-      .hint({ orderDate: -1 })
-      .skip(skip)
-      .limit(limit)
-      .lean();
-
-    const pageIds = pageOrders.map((order) => order._id);
-
-    // Step 5: Fetch product information and calculate effective price
+    // Step 3: enrich only the current page with product info + effective price
     let orders = [];
-
-    if (pageIds.length > 0) {
-      const effectivePriceStage = await getEffectivePriceStage();
-
-      const pipeline = [
-        {
-          $match: {
-            _id: { $in: pageIds },
-          },
-        },
+    if (pageOrders.length > 0) {
+      const enrichedOrders = await Order.aggregate([
+        { $match: { _id: { $in: pageOrders.map((o) => o._id) } } },
         {
           $lookup: {
             from: "products",
             localField: "product",
             foreignField: "_id",
+            pipeline: [
+              { $project: { name: 1, sku: 1, normalizedVariant: 1, description: 1, price: 1 } },
+            ],
             as: "product",
           },
         },
         { $unwind: "$product" },
-
         effectivePriceStage,
-
         {
           $project: {
             _id: 1,
@@ -112,31 +88,19 @@ export const getAllOrders = async (req, res) => {
             status: 1,
             isPaid: 1,
             orderDate: 1,
-
             productId: "$product._id",
             productName: "$product.name",
             productSku: "$product.sku",
             productVariant: "$product.normalizedVariant",
             productDescription: "$product.description",
-
             price: "$effectivePrice",
           },
         },
-      ];
+      ]);
 
-      const enrichedOrders = await Order.aggregate(pipeline);
-
-      // Preserve the original orderDate sorting
-      const ordersMap = new Map(
-        enrichedOrders.map((order) => [
-          String(order._id),
-          order,
-        ])
-      );
-
-      orders = pageOrders
-        .map((order) => ordersMap.get(String(order._id)))
-        .filter(Boolean);
+      // Keep the orderDate sort from the page query
+      const byId = new Map(enrichedOrders.map((o) => [String(o._id), o]));
+      orders = pageOrders.map((o) => byId.get(String(o._id))).filter(Boolean);
     }
 
     res.status(200).json({
@@ -146,7 +110,6 @@ export const getAllOrders = async (req, res) => {
       currentPage: page,
       pageSize: limit,
     });
-
   } catch (error) {
     console.error("Get Orders Error:", error);
     res.status(500).json({ message: "Server error" });
@@ -163,74 +126,39 @@ export const importOrdersByPlatform = async (req, res) => {
     const { fieldMap: rawFieldMap, sheetName } = orderPlatformConfigs[platform];
     const expectedHeaders = Object.values(rawFieldMap).map(normalizeHeader);
 
-    // Validate file
     try {
       validateFile(req.file);
     } catch (err) {
       return res.status(400).json({ message: err.message });
     }
 
-    // Load workbook
     const workbook = XLSX.read(req.file.buffer, { type: "buffer" });
-    const targetSheetName = sheetName || workbook.SheetNames[0];
-    const worksheet = workbook.Sheets[targetSheetName];
-    const sheetData = XLSX.utils.sheet_to_json(worksheet, {
-      header: 1,
-      raw: false,
-    });
+    const worksheet = workbook.Sheets[sheetName || workbook.SheetNames[0]];
+    const sheetData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
 
-    // --- Detect header row dynamically ---
-    let headerRowIndex = -1;
-    let columnIndexMap = {};
-    let bestMatchCount = 0;
-
-    for (let r = 0; r < sheetData.length; r++) {
-      const row = sheetData[r] || [];
-      const headersInRow = {};
-      row.forEach((cellValue, colNumber) => {
-        if (cellValue) headersInRow[normalizeHeader(cellValue)] = colNumber;
-      });
-
-      const matches = expectedHeaders.filter(
-        (h) => headersInRow[h] !== undefined
-      );
-
-      if (matches.length > bestMatchCount) {
-        bestMatchCount = matches.length;
-        headerRowIndex = r;
-        columnIndexMap = headersInRow;
-      }
-    }
-
+    // Detect the header row and map fields to column indexes
+    let { headerRowIndex, columnIndexMap } = detectHeaderRow(sheetData, expectedHeaders);
     if (headerRowIndex === -1) headerRowIndex = 0; // fallback
 
-    // Build final field map (header name -> column index)
-    const finalFieldMap = {};
-    Object.entries(rawFieldMap).forEach(([key, headerName]) => {
-      const colIndex = columnIndexMap[normalizeHeader(headerName)];
-      if (colIndex !== undefined) finalFieldMap[key] = colIndex;
-    });
+    const finalFieldMap = buildFinalFieldMap(rawFieldMap, columnIndexMap);
 
-    // Check missing fields
-    const missingFields = Object.keys(rawFieldMap).filter(
-      (k) => !(k in finalFieldMap)
-    );
+    const missingFields = Object.keys(rawFieldMap).filter((k) => !(k in finalFieldMap));
     if (missingFields.length > 0) {
       return res.status(400).json({
         message: `Missing required columns: ${missingFields.join(", ")}`,
       });
     }
 
-    // Extract rows
+    // Extract non-empty rows
     const rows = [];
     for (let r = headerRowIndex + 1; r < sheetData.length; r++) {
       const row = sheetData[r];
       if (!row || !row.some((cell) => String(cell || "").trim())) continue;
 
       const rowData = {};
-      Object.entries(finalFieldMap).forEach(([key, colIndex]) => {
+      for (const [key, colIndex] of Object.entries(finalFieldMap)) {
         rowData[key] = (row[colIndex] || "").toString().trim();
-      });
+      }
       rows.push(rowData);
     }
 
@@ -240,13 +168,13 @@ export const importOrdersByPlatform = async (req, res) => {
     res.status(201).json(processResults);
   } catch (error) {
     console.error("🔥 Import error:", error);
-    res
-      .status(500)
-      .json({ message: error.message || "Failed to import orders" });
+    res.status(500).json({ message: error.message || "Failed to import orders" });
   }
 };
 
 // --- Modular row processor (platform-agnostic) ---
+// Rows are processed one at a time on purpose: each row changes stock that the
+// next row's checks depend on.
 export const processOrdersImport = async (rows, platform, req) => {
   const results = { imported: [], skipped: [] };
 
@@ -279,43 +207,19 @@ export const processOrdersImport = async (rows, platform, req) => {
         continue;
       }
 
+      // Uses the { product, platform, platformOrderId } index
       const existingOrder = await Order.findOne({
         product: product._id,
         platform,
         platformOrderId,
       });
-      // --- Re-import order case ---
-      if (existingOrder) {
-        const reimportResult = await handleReimportOrder({
-          existingOrder,
-          product,
-          quantity,
-          price,
-          platform,
-          platformOrderId,
-          orderNumber,
-          courier,
-          req,
-        });
 
-        results[reimportResult.type].push(reimportResult.data);
-        continue;
-      }
+      const orderArgs = { product, quantity, price, platform, platformOrderId, orderNumber, courier, req };
+      const result = existingOrder
+        ? await handleReimportOrder({ ...orderArgs, existingOrder })
+        : await handleNewOrder({ ...orderArgs, orderDate });
 
-      // --- New order case ---
-      const newOrderResult = await handleNewOrder({
-        product,
-        quantity,
-        price,
-        platform,
-        platformOrderId,
-        orderNumber,
-        courier,
-        orderDate,
-        req,
-      });
-
-      results[newOrderResult.type].push(newOrderResult.data);
+      results[result.type].push(result.data);
     } catch (err) {
       results.skipped.push({
         platformOrderId: row.platformOrderId || "N/A",
@@ -333,51 +237,31 @@ export const processOrdersImport = async (rows, platform, req) => {
   };
 };
 
+const STAT_PLATFORMS = {
+  [PlatformEnum.SHOPEE.toLowerCase()]: "shopee",
+  [PlatformEnum.TIKTOK.toLowerCase()]: "tiktok",
+  [PlatformEnum.LAZADA.toLowerCase()]: "lazada",
+};
+
 export const getOrderStatsByPlatform = async (req, res) => {
   try {
-    // 🔹 Current month range (timezone-aware)
     const { start: startDate, end: endDate } = getCurrentMonthRange();
 
-    // 🔹 Aggregate counts grouped by platform, filtered by current month
     const counts = await Order.aggregate([
-      {
-        $match: {
-          orderDate: { $gte: startDate, $lte: endDate },
-        },
-      },
-      {
-        $group: {
-          _id: "$platform",
-          total: { $sum: 1 },
-        },
-      },
+      { $match: { orderDate: { $gte: startDate, $lte: endDate } } },
+      { $group: { _id: "$platform", total: { $sum: 1 } } },
     ]);
 
-    // 🔹 Format results into a stats object
-    const stats = {
-      overall: 0,
-      shopee: 0,
-      tiktok: 0,
-      lazada: 0,
-    };
-
-    counts.forEach((entry) => {
-      const platform = entry._id?.toLowerCase();
+    const stats = { overall: 0, shopee: 0, tiktok: 0, lazada: 0 };
+    for (const entry of counts) {
       stats.overall += entry.total;
-
-      if (platform === PlatformEnum.SHOPEE.toLowerCase())
-        stats.shopee = entry.total;
-      if (platform === PlatformEnum.TIKTOK.toLowerCase())
-        stats.tiktok = entry.total;
-      if (platform === PlatformEnum.LAZADA.toLowerCase())
-        stats.lazada = entry.total;
-    });
+      const key = STAT_PLATFORMS[entry._id?.toLowerCase()];
+      if (key) stats[key] = entry.total;
+    }
 
     return res.status(200).json(stats);
   } catch (error) {
     console.error("❌ Error fetching monthly order stats:", error);
-    return res
-      .status(500)
-      .json({ message: "Server error", error: error.message });
+    return res.status(500).json({ message: "Server error", error: error.message });
   }
 };

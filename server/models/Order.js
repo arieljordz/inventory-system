@@ -57,7 +57,10 @@ const orderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Speeds up date-range queries (dashboard charts, reports)
-orderSchema.index({ orderDate: 1 });
+// Date-range queries and newest-first listing (matches the existing DB index
+// that getAllOrders hints on)
+orderSchema.index({ orderDate: -1 });
+// Duplicate check during order import
+orderSchema.index({ product: 1, platform: 1, platformOrderId: 1 });
 
 export default mongoose.model("Order", orderSchema);
