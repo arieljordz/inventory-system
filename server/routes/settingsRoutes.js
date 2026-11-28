@@ -3,6 +3,7 @@ import { Router } from "express";
 import {
   getCollections,
   backupCollections,
+  getBackupProgress,
   listBackups,
   downloadBackup,
   restoreBackup,
@@ -32,6 +33,7 @@ router.put("/commission", authenticate, updateCommission);
 // 💾 Backups & restore (admin only)
 router.get("/collections", ...adminOnly, getCollections);
 router.post("/backup", ...adminOnly, backupCollections);
+router.get("/backup/status", ...adminOnly, getBackupProgress);
 router.get("/backups", ...adminOnly, listBackups);
 router.get("/backup/download/:file", ...adminOnly, downloadBackup);
 router.post("/backups/:folder/restore", ...adminOnly, restoreBackup);

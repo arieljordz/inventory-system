@@ -44,10 +44,13 @@ const getDb = (db) => db || mongoose.connection.db;
 
 // Only one backup/restore/cleanup at a time per server process
 let activeJob = null;
-export const runExclusive = async (label, fn) => {
+const assertIdle = () => {
   if (activeJob) {
     throw new BackupError(409, `A ${activeJob} is already running. Try again when it finishes.`);
   }
+};
+export const runExclusive = async (label, fn) => {
+  assertIdle();
   activeJob = label;
   try {
     return await fn();
@@ -55,6 +58,9 @@ export const runExclusive = async (label, fn) => {
     activeJob = null;
   }
 };
+
+// Label of the running backup/restore/cleanup, or null
+export const getActiveJob = () => activeJob;
 
 // Resolve a path inside BACKUP_DIR, rejecting anything that escapes it
 export const resolveBackupPath = (relativePath = "") => {
@@ -80,9 +86,14 @@ export const listCollectionNames = async (db) => {
     .sort();
 };
 
-// Stream a collection to a JSON array file without loading it into memory
-const writeCollectionFile = async (collection, filePath) => {
+// Stream a collection to a JSON array file without loading it into memory.
+// `onDoc(bytes)` is called after each document (for progress tracking).
+const writeCollectionFile = async (collection, filePath, onDoc) => {
   const stream = fs.createWriteStream(filePath, { encoding: "utf-8" });
+  // Without a listener, a late stream error (e.g. its folder was removed
+  // after a failure) is unhandled and crashes the server
+  let streamError = null;
+  stream.on("error", (err) => (streamError = err));
   let count = 0;
   try {
     stream.write("[\n");
@@ -93,12 +104,20 @@ const writeCollectionFile = async (collection, filePath) => {
       const chunk = `${count ? ",\n" : ""}${EJSON.stringify(doc, { relaxed: false })}`;
       if (!stream.write(chunk)) await once(stream, "drain");
       count++;
+      onDoc?.(chunk.length);
+      if (streamError) throw streamError;
     }
+    if (streamError) throw streamError;
     stream.end("\n]\n");
     await once(stream, "finish");
     return count;
   } catch (error) {
-    stream.destroy();
+    // Wait for the file handle to close so the caller can delete the folder
+    if (!stream.closed) {
+      const closed = once(stream, "close").catch(() => {});
+      stream.destroy();
+      await closed;
+    }
     throw error;
   }
 };
@@ -136,38 +155,57 @@ const readManifest = (folder) => {
 
 // ---------- Backup ----------
 
-/**
- * Back up collections to a new timestamped folder.
- * @param {object} options
- * @param {string[]} options.collections  names, or ["all"]
- * @param {string}   options.type         BackupTypeEnum value
- * @param {*}        options.userId       who started it (null for the daily job)
- */
-const createBackupUnlocked = async ({ collections, type = BackupTypeEnum.MANUAL, userId = null, db }) => {
-  const database = getDb(db);
-  const existing = await listCollectionNames(database);
-
+// Resolve ["all"] or a list of names to existing collections
+const resolveSelection = async (collections, database) => {
   if (!Array.isArray(collections) || collections.length === 0) {
     throw new BackupError(400, "Select at least one collection to back up");
   }
+  const existing = await listCollectionNames(database);
   const selected = collections.includes("all")
     ? existing
     : [...new Set(collections)].filter((name) => existing.includes(name));
   if (selected.length === 0) {
     throw new BackupError(400, "None of the selected collections exist");
   }
+  return selected;
+};
 
+/**
+ * Write the selected collections to a new timestamped folder.
+ * If `job` is given, its progress fields are updated as documents are written.
+ */
+const writeBackup = async ({ selected, type, userId, database, job }) => {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const folder = newFolderName();
   const folderPath = path.join(BACKUP_DIR, folder);
   fs.mkdirSync(folderPath);
+  if (job) job.folder = folder;
 
   const dateSuffix = moment().tz(TIMEZONE).format("MMDDYYYY");
   const backups = [];
   try {
-    for (const name of selected) {
+    for (const [index, name] of selected.entries()) {
       const fileName = `${name}_${dateSuffix}.json`;
-      const count = await writeCollectionFile(database.collection(name), path.join(folderPath, fileName));
+      const entry = job?.collections[index];
+      if (entry) entry.status = "running";
+
+      const count = await writeCollectionFile(
+        database.collection(name),
+        path.join(folderPath, fileName),
+        entry &&
+          ((bytes) => {
+            entry.done++;
+            job.processedDocuments++;
+            job.bytesWritten += bytes;
+          })
+      );
+
+      if (entry) {
+        // The estimate can be off; the real count is now known
+        job.totalDocuments += count - entry.total;
+        entry.total = count;
+        entry.status = "done";
+      }
       backups.push({ collection: name, file: `${folder}/${fileName}`, count });
     }
 
@@ -181,14 +219,113 @@ const createBackupUnlocked = async ({ collections, type = BackupTypeEnum.MANUAL,
     fs.writeFileSync(path.join(folderPath, MANIFEST), JSON.stringify(manifest, null, 2));
     return manifest;
   } catch (error) {
+    job?.collections.forEach((c) => c.status === "running" && (c.status = "failed"));
     // Don't leave a half-written backup behind (the old code left empty folders)
     fs.rmSync(folderPath, { recursive: true, force: true });
     throw error;
   }
 };
 
-export const createBackup = (options) =>
-  runExclusive("backup", () => createBackupUnlocked(options));
+// Used inside restore (already holds the lock); no progress tracking
+const createBackupUnlocked = async ({ collections, type = BackupTypeEnum.MANUAL, userId = null, db }) => {
+  const database = getDb(db);
+  const selected = await resolveSelection(collections, database);
+  return writeBackup({ selected, type, userId, database });
+};
+
+// ---------- Backup jobs (progress) ----------
+
+// The running backup, or the last finished one (kept so the UI can show
+// its result). In memory only: a server restart forgets it.
+let backupJob = null;
+let jobSeq = 0;
+
+// Public view of a job: no internal fields, plus a computed percentage
+const jobSnapshot = (job) => {
+  if (!job) return null;
+  const percent =
+    job.status === "completed"
+      ? 100
+      : job.totalDocuments > 0
+        ? Math.min(99, Math.floor((job.processedDocuments / job.totalDocuments) * 100))
+        : 0;
+  return { ...job, collections: job.collections.map((c) => ({ ...c })), percent };
+};
+
+// Folder of the backup still being written (not a finished backup yet)
+const runningFolder = () => (backupJob?.status === "running" ? backupJob.folder : null);
+
+/** Current or last backup job, plus whichever exclusive job is running. */
+export const getBackupStatus = () => ({ job: jobSnapshot(backupJob), busy: activeJob });
+
+/**
+ * Start a backup in the background and return as soon as it is running.
+ * Validation and lock errors are thrown before it starts.
+ * `onComplete(manifest)` runs after a successful backup (e.g. audit log).
+ * Returns { job, done } where `done` resolves to the manifest or rejects.
+ */
+export const startBackup = async ({ collections, type = BackupTypeEnum.MANUAL, userId = null, db, onComplete }) => {
+  assertIdle();
+  const database = getDb(db);
+  const selected = await resolveSelection(collections, database);
+
+  // Estimated sizes (fast, from collection metadata) for the progress bar
+  const estimates = await Promise.all(
+    selected.map((name) => database.collection(name).estimatedDocumentCount().catch(() => 0))
+  );
+
+  assertIdle(); // re-check: another job may have started while we awaited
+  activeJob = "backup";
+
+  const job = {
+    id: ++jobSeq,
+    type,
+    status: "running",
+    startedBy: userId ? String(userId) : null,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    folder: null,
+    totalDocuments: estimates.reduce((a, b) => a + b, 0),
+    processedDocuments: 0,
+    bytesWritten: 0,
+    collections: selected.map((name, i) => ({ collection: name, total: estimates[i], done: 0, status: "pending" })),
+    result: null,
+    error: null,
+  };
+  backupJob = job;
+
+  const done = (async () => {
+    try {
+      const manifest = await writeBackup({ selected, type, userId, database, job });
+      job.status = "completed";
+      job.result = manifest;
+      // A failing follow-up (e.g. audit log) doesn't undo a finished backup
+      try {
+        await onComplete?.(manifest);
+      } catch (err) {
+        console.error("Backup onComplete failed:", err);
+      }
+      return manifest;
+    } catch (error) {
+      job.status = "failed";
+      job.error = error.message || "Backup failed";
+      throw error;
+    } finally {
+      job.finishedAt = new Date().toISOString();
+      activeJob = null;
+    }
+  })();
+  // Callers that only start the job must not crash on an unhandled rejection
+  done.catch(() => {});
+
+  return { job: jobSnapshot(job), done };
+};
+
+/** Run a whole backup and wait for it (daily job, scripts). */
+export const createBackup = async (options) => {
+  const { done } = await startBackup(options);
+  return done;
+};
 
 // ---------- List / delete ----------
 
@@ -197,7 +334,9 @@ export const listBackups = () => {
 
   return fs
     .readdirSync(BACKUP_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && FOLDER_PATTERN.test(entry.name))
+    .filter(
+      (entry) => entry.isDirectory() && FOLDER_PATTERN.test(entry.name) && entry.name !== runningFolder()
+    )
     .map((entry) => {
       const manifest = readManifest(entry.name);
       const counts = manifest.collections.map((c) => c.count);
@@ -216,6 +355,7 @@ export const deleteBackup = (folder) => {
   assertFolderName(folder);
   const folderPath = resolveBackupPath(folder);
   if (!fs.existsSync(folderPath)) throw new BackupError(404, "Backup not found");
+  if (folder === runningFolder()) throw new BackupError(409, "This backup is still running");
   fs.rmSync(folderPath, { recursive: true, force: true });
 };
 

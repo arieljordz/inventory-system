@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
 import { useSpinner } from "../../context/SpinnerContext";
+import BackupProgress from "./BackupProgress";
 import {
   getCollections,
   backupCollections,
+  getBackupStatus,
   downloadBackup,
   listBackups,
   restoreBackup,
@@ -36,15 +38,21 @@ const formatDate = (iso) =>
 const errorMessage = (err, fallback) =>
   err.response?.data?.error || err.response?.data?.message || fallback;
 
+const POLL_INTERVAL_MS = 1500;
+
 const SettingsBackups = () => {
   const { showSpinner, hideSpinner } = useSpinner();
   const [collections, setCollections] = useState([]);
   const [selected, setSelected] = useState(["all"]);
-  const [backups, setBackups] = useState([]);
-  const [backupFolder, setBackupFolder] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [savedBackups, setSavedBackups] = useState([]);
   const [savedLoading, setSavedLoading] = useState(true);
+
+  // Backup job progress (from GET /settings/backup/status)
+  const [job, setJob] = useState(null);
+  const [busy, setBusy] = useState(null); // any running backup/restore/cleanup
+  const watchedJobs = useRef(new Set()); // jobs seen running on this page
+  const running = job?.status === "running";
 
   const refreshSavedBackups = useCallback(async () => {
     try {
@@ -58,28 +66,67 @@ const SettingsBackups = () => {
     }
   }, []);
 
+  // Apply a status response; announce jobs that finish while we watch them
+  const applyStatus = useCallback(
+    (status) => {
+      const next = status.job;
+      setBusy(status.busy);
+
+      if (next?.status === "running") {
+        watchedJobs.current.add(next.id);
+        setJob(next);
+        return;
+      }
+      // Finished: only show it if this page watched it run (not a stale old job)
+      if (next && watchedJobs.current.has(next.id)) {
+        watchedJobs.current.delete(next.id);
+        setJob(next);
+        if (next.status === "completed") {
+          toast.success("Backup completed!");
+          refreshSavedBackups();
+        } else {
+          toast.error(next.error || "Backup failed");
+        }
+      }
+    },
+    [refreshSavedBackups]
+  );
+
+  const pollStatus = useCallback(async () => {
+    try {
+      const { data } = await getBackupStatus();
+      applyStatus(data);
+    } catch {
+      // Transient network error: keep the last known progress and retry
+    }
+  }, [applyStatus]);
+
   useEffect(() => {
     getCollections()
       .then((res) => setCollections(res.data))
       .catch(() => toast.error("Failed to fetch collections"));
     refreshSavedBackups();
-  }, [refreshSavedBackups]);
+    pollStatus(); // pick up a backup already running (e.g. the daily job)
+  }, [refreshSavedBackups, pollStatus]);
+
+  // Poll while a backup is running
+  useEffect(() => {
+    if (!running) return undefined;
+    const timer = setInterval(pollStatus, POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [running, pollStatus]);
 
   const handleBackup = async () => {
     try {
-      setLoading(true);
-      showSpinner();
-      const res = await backupCollections(selected);
-
-      setBackups(res.data.backups);
-      setBackupFolder(res.data.folder);
-      toast.success("Backup completed!");
-      refreshSavedBackups();
+      setStarting(true);
+      const { data } = await backupCollections(selected);
+      applyStatus({ job: data.job, busy: "backup" });
+      toast.info("Backup started");
     } catch (err) {
-      toast.error(errorMessage(err, "Backup failed"));
+      toast.error(errorMessage(err, "Backup failed to start"));
+      pollStatus();
     } finally {
-      setLoading(false);
-      hideSpinner();
+      setStarting(false);
     }
   };
 
@@ -119,7 +166,7 @@ const SettingsBackups = () => {
     else toast.success("All backup files downloaded!");
   };
 
-  const handleDownloadAll = () => downloadFiles(backups.map((b) => b.file));
+  const handleDownloadAll = () => downloadFiles((job?.result?.collections || []).map((b) => b.file));
 
   const handleRestore = async (backup) => {
     const restorable = backup.collections.filter((c) => !RESTORE_BLOCKED.includes(c.collection));
@@ -182,26 +229,31 @@ const SettingsBackups = () => {
     });
     if (!confirm.isConfirmed) return;
 
+    let data;
     try {
       showSpinner();
-      const { data } = await restoreBackup(backup.folder, chosen);
-      const restoredList = data.restored.map((r) => `<li>${escapeHtml(r.collection)} — ${r.count} docs</li>`).join("");
-      const failedList = data.failed.map((f) => `<li>${escapeHtml(f.collection)}: ${escapeHtml(f.reason)}</li>`).join("");
-
-      await Swal.fire({
-        icon: data.failed.length ? "warning" : "success",
-        title: data.failed.length ? "Restore finished with errors" : "Restore completed",
-        html: `
-          ${restoredList ? `<p class="mb-1">Restored:</p><ul class="text-left">${restoredList}</ul>` : ""}
-          ${failedList ? `<p class="mb-1 text-danger">Failed (left unchanged):</p><ul class="text-left">${failedList}</ul>` : ""}
-          ${data.preRestoreBackup ? `<p class="mb-0 text-muted">Previous data saved as <code>${escapeHtml(data.preRestoreBackup)}</code>.</p>` : ""}`,
-      });
+      ({ data } = await restoreBackup(backup.folder, chosen));
     } catch (err) {
       toast.error(errorMessage(err, "Restore failed"));
+      return;
     } finally {
+      // Hide before showing the result: the overlay sits above SweetAlert
+      // and would block its OK button
       hideSpinner();
       refreshSavedBackups();
     }
+
+    const restoredList = data.restored.map((r) => `<li>${escapeHtml(r.collection)} — ${r.count} docs</li>`).join("");
+    const failedList = data.failed.map((f) => `<li>${escapeHtml(f.collection)}: ${escapeHtml(f.reason)}</li>`).join("");
+
+    await Swal.fire({
+      icon: data.failed.length ? "warning" : "success",
+      title: data.failed.length ? "Restore finished with errors" : "Restore completed",
+      html: `
+        ${restoredList ? `<p class="mb-1">Restored:</p><ul class="text-left">${restoredList}</ul>` : ""}
+        ${failedList ? `<p class="mb-1 text-danger">Failed (left unchanged):</p><ul class="text-left">${failedList}</ul>` : ""}
+        ${data.preRestoreBackup ? `<p class="mb-0 text-muted">Previous data saved as <code>${escapeHtml(data.preRestoreBackup)}</code>.</p>` : ""}`,
+    });
   };
 
   const handleDelete = async (backup) => {
@@ -219,10 +271,7 @@ const SettingsBackups = () => {
     try {
       await deleteBackup(backup.folder);
       toast.success("Backup deleted");
-      if (backup.folder === backupFolder) {
-        setBackups([]);
-        setBackupFolder(null);
-      }
+      if (backup.folder === job?.result?.folder) setJob(null);
       refreshSavedBackups();
     } catch (err) {
       toast.error(errorMessage(err, "Delete failed"));
@@ -256,38 +305,26 @@ const SettingsBackups = () => {
             <button
               className="btn btn-primary"
               onClick={handleBackup}
-              disabled={loading || selected.length === 0}
+              disabled={starting || running || !!busy || selected.length === 0}
+              title={busy && !running ? `A ${busy} is running` : ""}
             >
-              <i className="fas fa-database mr-2"></i>
-              {loading ? "Backing up..." : "Start Backup"}
+              <i className={`fas ${starting || running ? "fa-spinner fa-spin" : "fa-database"} mr-2`}></i>
+              {starting ? "Starting..." : running ? `Backing up... ${job.percent}%` : "Start Backup"}
             </button>
+            {busy && !running && (
+              <small className="text-muted mt-2">A {busy} is running. Try again when it finishes.</small>
+            )}
           </div>
         </div>
 
-        {/* Backup Results Section */}
+        {/* Backup Progress / Result */}
         <div className="col-lg-6">
-          {backups.length > 0 && (
-            <div className="card p-3">
-              <div className="d-flex justify-content-between align-items-center mb-2">
-                <h5 className="mb-0">Backup Results</h5>
-                <button className="btn btn-sm btn-outline-success" onClick={handleDownloadAll}>
-                  <i className="fas fa-download mr-2"></i>
-                  Download All
-                </button>
-              </div>
-              <ul className="list-group">
-                {backups.map((b) => (
-                  <li
-                    key={b.file}
-                    className="list-group-item d-flex justify-content-between align-items-center"
-                  >
-                    <span className="text-adaptive">
-                      <i className="fas fa-folder mr-2 text-muted"></i>
-                      {b.collection} ({b.count} docs)
-                    </span>
-                  </li>
-                ))}
-              </ul>
+          {job ? (
+            <BackupProgress job={job} onDownloadAll={handleDownloadAll} onDismiss={() => setJob(null)} />
+          ) : (
+            <div className="card p-3 text-center text-muted">
+              <i className="fas fa-database fa-2x mb-2"></i>
+              <p className="mb-0">Start a backup to see its progress here.</p>
             </div>
           )}
         </div>
@@ -354,6 +391,7 @@ const SettingsBackups = () => {
                               className="btn btn-sm btn-outline-warning mr-1"
                               title="Restore"
                               onClick={() => handleRestore(backup)}
+                              disabled={running}
                             >
                               <i className="fas fa-undo-alt mr-1"></i>Restore
                             </button>

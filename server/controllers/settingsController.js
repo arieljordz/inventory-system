@@ -8,7 +8,8 @@ import { auditContext } from "../utils/requestUtils.js";
 import {
   BackupTypeEnum,
   listCollectionNames,
-  createBackup,
+  startBackup,
+  getBackupStatus,
   listBackups as listSavedBackups,
   deleteBackup as removeBackup,
   restoreBackup as runRestore,
@@ -85,33 +86,34 @@ export const getCollections = async (req, res) => {
 };
 
 // POST /settings/backup - { collections: ["products", ...] | ["all"] }
+// Starts the backup in the background and responds 202 with the job;
+// follow its progress with GET /settings/backup/status.
 export const backupCollections = async (req, res) => {
   try {
-    const manifest = await createBackup({
+    const audit = auditContext(req);
+    const { job } = await startBackup({
       collections: req.body?.collections,
       type: BackupTypeEnum.MANUAL,
       userId: req.user?._id,
+      onComplete: (manifest) =>
+        logAudit({
+          ...audit,
+          action: "CREATE_BACKUP",
+          description: `Backed up ${manifest.collections.length} collection(s) to ${manifest.folder}`,
+          collectionName: "Backup",
+          after: manifest,
+        }),
     });
 
-    await logAudit({
-      ...auditContext(req),
-      action: "CREATE_BACKUP",
-      description: `Backed up ${manifest.collections.length} collection(s) to ${manifest.folder}`,
-      collectionName: "Backup",
-      after: manifest,
-    });
-
-    // Same response shape as before, plus the manifest fields
-    res.status(200).json({
-      message: "Backup completed",
-      backups: manifest.collections,
-      folder: manifest.folder,
-      type: manifest.type,
-      createdAt: manifest.createdAt,
-    });
+    res.status(202).json({ message: "Backup started", job });
   } catch (error) {
     sendBackupError(res, error, "Backup failed");
   }
+};
+
+// GET /settings/backup/status - current or last backup job with progress
+export const getBackupProgress = async (req, res) => {
+  res.status(200).json(getBackupStatus());
 };
 
 // GET /settings/backups - saved backups, newest first
