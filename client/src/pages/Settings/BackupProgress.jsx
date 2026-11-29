@@ -33,7 +33,7 @@ const collectionPercent = (c) => {
 /**
  * Live progress of a backup job, as returned by GET /settings/backup/status.
  */
-const BackupProgress = ({ job, onDownloadAll, onDismiss }) => {
+const BackupProgress = ({ job, downloading, onDownloadAll, onDismiss }) => {
   if (!job) return null;
 
   const running = job.status === "running";
@@ -56,9 +56,9 @@ const BackupProgress = ({ job, onDownloadAll, onDismiss }) => {
   const cardClass = failed ? "card-danger" : completed ? "card-success" : "card-primary";
 
   return (
-    <div className={`card card-outline ${cardClass}`}>
-      <div className="card-header d-flex align-items-center">
-        <h3 className="card-title mb-0">
+    <div className={`card card-outline ${cardClass} h-100 mb-0`}>
+      <div className="card-header d-flex flex-wrap align-items-center">
+        <h3 className="card-title mb-0 mr-2">
           {running && <i className="fas fa-spinner fa-spin text-primary mr-2"></i>}
           {completed && <i className="fas fa-check-circle text-success mr-2"></i>}
           {failed && <i className="fas fa-times-circle text-danger mr-2"></i>}
@@ -67,8 +67,18 @@ const BackupProgress = ({ job, onDownloadAll, onDismiss }) => {
         </h3>
         <div className="ml-auto">
           {completed && onDownloadAll && (
-            <button className="btn btn-sm btn-outline-success mr-1" onClick={onDownloadAll}>
-              <i className="fas fa-download mr-1"></i> Download All
+            <button
+              className="btn btn-sm btn-success mr-1"
+              onClick={onDownloadAll}
+              disabled={downloading !== undefined}
+              title="Download every file in one .zip folder"
+            >
+              <i className={`fas ${downloading !== undefined ? "fa-spinner fa-spin" : "fa-file-archive"} mr-1`}></i>
+              {downloading !== undefined
+                ? downloading
+                  ? `Downloading ${formatSize(downloading)}`
+                  : "Preparing…"
+                : "Download All (.zip)"}
             </button>
           )}
           {!running && onDismiss && (

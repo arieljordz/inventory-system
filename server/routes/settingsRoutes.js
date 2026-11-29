@@ -6,6 +6,7 @@ import {
   getBackupProgress,
   listBackups,
   downloadBackup,
+  downloadBackupZip,
   restoreBackup,
   deleteBackup,
   getCleanupDateFields,
@@ -36,6 +37,7 @@ router.post("/backup", ...adminOnly, backupCollections);
 router.get("/backup/status", ...adminOnly, getBackupProgress);
 router.get("/backups", ...adminOnly, listBackups);
 router.get("/backup/download/:file", ...adminOnly, downloadBackup);
+router.get("/backups/:folder/download", ...adminOnly, downloadBackupZip);
 router.post("/backups/:folder/restore", ...adminOnly, restoreBackup);
 router.delete("/backups/:folder", ...adminOnly, deleteBackup);
 

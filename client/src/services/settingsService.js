@@ -24,6 +24,13 @@ export const restoreBackup = (folder, collections) =>
     confirm: folder,
   });
 
+// Whole backup as one zip (backups_MMDDYYYY_hhmmA.zip with a folder inside)
+export const downloadBackupZip = (folder, onDownloadProgress) =>
+  api.get(`/api/settings/backups/${encodeURIComponent(folder)}/download`, {
+    responseType: "blob",
+    onDownloadProgress,
+  });
+
 export const deleteBackup = (folder) =>
   api.delete(`/api/settings/backups/${encodeURIComponent(folder)}`);
 

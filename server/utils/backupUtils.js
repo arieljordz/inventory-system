@@ -351,6 +351,30 @@ export const listBackups = () => {
     .sort((a, b) => b.folder.localeCompare(a.folder));
 };
 
+/**
+ * Files of a finished backup for a zip download, with a friendly name
+ * based on when it was taken, e.g. "backups_11292026_1030PM".
+ * Returns { name, files: [{ path, name }] }.
+ */
+export const getBackupArchive = (folder) => {
+  assertFolderName(folder);
+  const folderPath = resolveBackupPath(folder);
+  if (!fs.existsSync(folderPath)) throw new BackupError(404, "Backup not found");
+  if (folder === runningFolder()) throw new BackupError(409, "This backup is still running");
+
+  const manifest = readManifest(folder);
+  const when = manifest.createdAt ? moment(manifest.createdAt) : moment();
+  const name = `backups_${when.tz(TIMEZONE).format("MMDDYYYY_hhmmA")}`;
+
+  const files = manifest.collections
+    .map(({ file }) => resolveBackupPath(file))
+    .filter((filePath) => fs.existsSync(filePath))
+    .map((filePath) => ({ path: filePath, name: path.basename(filePath) }));
+  if (files.length === 0) throw new BackupError(404, "This backup has no files");
+
+  return { name, files };
+};
+
 export const deleteBackup = (folder) => {
   assertFolderName(folder);
   const folderPath = resolveBackupPath(folder);

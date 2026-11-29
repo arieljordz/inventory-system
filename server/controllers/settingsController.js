@@ -1,5 +1,6 @@
 // controllers/settingsController.js
 import fs from "fs";
+import archiver from "archiver";
 import Settings from "../models/Settings.js";
 import Order from "../models/Order.js";
 import { logAudit } from "../utils/auditLogger.js";
@@ -10,6 +11,7 @@ import {
   listCollectionNames,
   startBackup,
   getBackupStatus,
+  getBackupArchive,
   listBackups as listSavedBackups,
   deleteBackup as removeBackup,
   restoreBackup as runRestore,
@@ -136,6 +138,37 @@ export const downloadBackup = async (req, res) => {
   } catch (error) {
     sendBackupError(res, error, "Download failed");
   }
+};
+
+// GET /settings/backups/:folder/download - every file of a backup as one zip.
+// The zip holds a single folder named like the zip, e.g.
+// backups_11292026_1030PM.zip → backups_11292026_1030PM/<collection>.json
+export const downloadBackupZip = async (req, res) => {
+  let archiveInfo;
+  try {
+    archiveInfo = getBackupArchive(req.params.folder);
+  } catch (error) {
+    return sendBackupError(res, error, "Download failed");
+  }
+
+  const { name, files } = archiveInfo;
+  res.attachment(`${name}.zip`);
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+
+  const archive = archiver("zip", { zlib: { level: 6 } });
+  archive.on("warning", (err) => console.warn("Backup zip warning:", err));
+  archive.on("error", (err) => {
+    console.error("Backup zip failed:", err);
+    res.destroy(err);
+  });
+  // Stop zipping if the browser cancels the download
+  res.on("close", () => {
+    if (!res.writableFinished) archive.abort();
+  });
+
+  archive.pipe(res);
+  for (const file of files) archive.file(file.path, { name: `${name}/${file.name}` });
+  await archive.finalize();
 };
 
 // POST /settings/backups/:folder/restore - { collections: [...] | ["all"], confirm: "<folder>" }

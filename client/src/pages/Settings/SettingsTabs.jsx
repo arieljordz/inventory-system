@@ -10,11 +10,11 @@ const SettingsTabs = ({ activeTab, onChange }) => {
   ];
 
   return (
-    <div className="card-header d-flex">
+    <div className="card-header d-flex flex-wrap pb-1">
       {tabs.map((tab) => (
         <button
           key={tab.key}
-          className={`btn btn-sm me-2 ${
+          className={`btn btn-sm me-2 mr-2 mb-2 ${
             activeTab === tab.key ? "btn-primary" : "btn-outline-primary"
           }`}
           onClick={() => onChange(tab.key)}
