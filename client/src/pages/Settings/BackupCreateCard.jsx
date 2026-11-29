@@ -93,7 +93,7 @@ const BackupCreateCard = ({ collections, selected, onChange, onStart, starting, 
               {visible.length === 0 ? (
                 <p className="text-muted small mb-0 text-center py-2">No collections match "{search}".</p>
               ) : (
-                <div className="row no-gutters">
+                <div className="row no-gutters pl-3">
                   {visible.map((name) => (
                     <div key={name} className="col-12 col-sm-6">
                       <div className="custom-control custom-checkbox py-1">
