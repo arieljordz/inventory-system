@@ -4,6 +4,15 @@ import { generateToken } from "../utils/generateToken.js";
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
+// Frontend and API are on different sites, so the cookie must be SameSite=None
+// (which requires Secure). Logout must clear it with the same attributes or the
+// browser ignores the clear.
+const AUTH_COOKIE_OPTIONS = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "None",
+};
+
 // POST /api/auth/google-login
 export const googleLogin = async (req, res) => {
   try {
@@ -38,9 +47,7 @@ export const googleLogin = async (req, res) => {
     // Set cookie with JWT
     const jwtToken = generateToken(user);
     res.cookie("token", jwtToken, {
-      httpOnly: true,
-      secure: true, // must be true for SameSite=None
-      sameSite: "None", // allows cross-origin cookies
+      ...AUTH_COOKIE_OPTIONS,
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
@@ -80,10 +87,6 @@ export const getMe = (req, res) => {
 
 // POST /api/auth/logout
 export const logout = (req, res) => {
-  res.clearCookie("token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "Lax",
-  });
+  res.clearCookie("token", AUTH_COOKIE_OPTIONS);
   res.status(200).json({ message: "Logged out" });
 };
