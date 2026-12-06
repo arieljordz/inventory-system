@@ -33,7 +33,22 @@ const createInitialStock = (product, remarks) =>
     platform: "",
   });
 
+// Image fields taken from the Cloudinary upload (uploadMiddleware), if one was sent
+const imageFieldsFromUpload = (file) =>
+  file ? { image: file.path, imageId: file.filename } : {};
+
+// Best-effort Cloudinary delete: a failure here must not fail the request
+const destroyImage = async (imageId) => {
+  if (!imageId) return;
+  try {
+    await cloudinary.uploader.destroy(imageId);
+  } catch (error) {
+    console.error(`Cloudinary destroy failed for ${imageId}:`, error);
+  }
+};
+
 export const addProduct = async (req, res) => {
+  let productCreated = false;
   try {
     let {
       name,
@@ -61,6 +76,7 @@ export const addProduct = async (req, res) => {
       validateComponents(components),
     ]);
     if (existingProduct) {
+      await destroyImage(req.file?.filename);
       return res.status(400).json({ message: "Product already exists" });
     }
 
@@ -77,7 +93,9 @@ export const addProduct = async (req, res) => {
       type,
       sku: generateSKU({ name, category, variant }),
       components: validComponents,
+      ...imageFieldsFromUpload(req.file),
     });
+    productCreated = true;
 
     await Promise.all([
       quantity > 0 &&
@@ -97,6 +115,8 @@ export const addProduct = async (req, res) => {
 
     res.status(201).json(savedProduct);
   } catch (error) {
+    // Don't leave an orphaned upload if the product wasn't created
+    if (!productCreated) await destroyImage(req.file?.filename);
     console.error("Add Product Error:", error);
     res.status(500).json({ message: "Server error" });
   }
@@ -158,37 +178,59 @@ export const getProductById = async (req, res) => {
 };
 
 export const updateProduct = async (req, res) => {
+  const newImageId = req.file?.filename;
+  let productUpdated = false;
+  // Discard this request's upload when the update doesn't happen
+  const reject = async (status, message) => {
+    await destroyImage(newImageId);
+    return res.status(status).json({ message });
+  };
+
   try {
     const productId = req.params.id;
-    const { sku, quantity, components = [], ...updateFields } = req.body;
+    // image/imageId only ever come from an actual upload, never from body text
+    // (the edit form posts back the current image URL as a plain field)
+    const {
+      sku,
+      quantity,
+      components = [],
+      image: _image,
+      imageId: _imageId,
+      ...updateFields
+    } = req.body;
 
     // Validate required fields (previously the loop's `return` did not stop the
     // handler, so the update still ran after sending a 400)
     const missing = REQUIRED_UPDATE_FIELDS.find(
       (field) => field in updateFields && !updateFields[field]
     );
-    if (missing) {
-      return res.status(400).json({ message: `${missing} is required` });
-    }
+    if (missing) return reject(400, `${missing} is required`);
 
     const product = await Product.findById(productId).lean();
-    if (!product) return res.status(404).json({ message: "Product not found" });
+    if (!product) return reject(404, "Product not found");
 
     const skuChanged = sku && sku !== product.sku;
     const [skuTaken, validComponents] = await Promise.all([
       skuChanged ? Product.exists({ sku, _id: { $ne: productId } }) : null,
       validateComponents(components),
     ]);
-    if (skuTaken) return res.status(400).json({ message: "SKU already exists" });
+    if (skuTaken) return reject(400, "SKU already exists");
     if (skuChanged) updateFields.sku = sku;
 
     updateFields.components = validComponents;
     if (quantity !== undefined) updateFields.quantity = quantity;
+    Object.assign(updateFields, imageFieldsFromUpload(req.file));
 
     const updatedProduct = await Product.findByIdAndUpdate(productId, updateFields, {
       new: true,
       runValidators: true,
     });
+    productUpdated = true;
+
+    // The new image is saved; remove the one it replaced
+    if (newImageId && product.imageId && product.imageId !== newImageId) {
+      await destroyImage(product.imageId);
+    }
 
     await logAudit({
       ...auditContext(req),
@@ -202,6 +244,7 @@ export const updateProduct = async (req, res) => {
 
     res.status(200).json(updatedProduct);
   } catch (error) {
+    if (!productUpdated) await destroyImage(newImageId);
     console.error("Update Product Error:", error);
     res.status(500).json({ message: "Server error" });
   }

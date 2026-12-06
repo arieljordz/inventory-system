@@ -1,8 +1,83 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Button, Form, Row, Col } from "react-bootstrap";
+import { toast } from "react-toastify";
 import { UnitTypeEnum, ShopNameEnum } from "../../enums/enums";
 import { TextInput, TextArea, SelectInput } from "../../components/FormInputs";
 import BundleSelector from "./BundleSelector";
+
+// Matches the formats the server's uploadMiddleware accepts
+const ACCEPTED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif"];
+
+// `value` is either the saved image URL (string), a newly picked File, or null
+const ImagePicker = ({ name, value, onChange }) => {
+  const inputRef = useRef(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const isNewFile = value instanceof File;
+
+  useEffect(() => {
+    if (!isNewFile) {
+      setPreviewUrl(value || null);
+      return undefined;
+    }
+    const objectUrl = URL.createObjectURL(value);
+    setPreviewUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [value, isNewFile]);
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
+      toast.error("Please choose a JPG, PNG, or GIF image.");
+      e.target.value = "";
+      return;
+    }
+    onChange(e);
+  };
+
+  return (
+    <Form.Group controlId={name} className="mb-2">
+      <Form.Label>Product Image</Form.Label>
+      <div className="d-flex align-items-center">
+        <div
+          className="border rounded d-flex align-items-center justify-content-center bg-light mr-3"
+          style={{ width: 96, height: 96, overflow: "hidden", flexShrink: 0 }}
+        >
+          {previewUrl ? (
+            <img
+              src={previewUrl}
+              alt="Product preview"
+              style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            />
+          ) : (
+            <i className="fas fa-image fa-2x text-muted"></i>
+          )}
+        </div>
+        <div>
+          <Button
+            variant="outline-primary"
+            size="sm"
+            onClick={() => inputRef.current?.click()}
+          >
+            <i className="fas fa-upload mr-1"></i>
+            {previewUrl ? "Change image" : "Choose image"}
+          </Button>
+          <div className="small text-muted mt-1">
+            {isNewFile ? value.name : "JPG, PNG, or GIF"}
+          </div>
+        </div>
+      </div>
+      <Form.Control
+        ref={inputRef}
+        type="file"
+        name={name}
+        accept={ACCEPTED_IMAGE_TYPES.join(",")}
+        onChange={handleFileChange}
+        className="d-none"
+      />
+    </Form.Group>
+  );
+};
 
 const ProductModal = ({
   isOpen,
@@ -125,6 +200,11 @@ const ProductModal = ({
                 options={unitOptions}
                 required
               />
+            </Col>
+          </Row>
+          <Row>
+            <Col md={12}>
+              <ImagePicker name="image" value={form.image} onChange={onChange} />
             </Col>
           </Row>
 
