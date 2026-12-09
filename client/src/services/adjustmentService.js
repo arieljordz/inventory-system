@@ -9,14 +9,14 @@ export const getAllItems = ({ page = 1, limit = 10, search = "" } = {}) =>
   api.get("/api/items", { params: { page, limit, search } });
 
 // 📌 Apply price adjustment (markup or discount)
-export const applyAdjustment = (payload) => {
-  const res = api.post("/api/price-adjustments/apply", payload);
+export const applyAdjustment = async (payload) => {
+  const res = await api.post("/api/price-adjustments/apply", payload);
   return res.data;
 };
 
 // 📌 Get all adjustments with pagination & search
-export const getAllAdjustments = (params = {}) => {
-  const res = api.get("/api/price-adjustments", { params });
+export const getAllAdjustments = async (params = {}) => {
+  const res = await api.get("/api/price-adjustments", { params });
   return res.data;
 };
 

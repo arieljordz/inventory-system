@@ -178,3 +178,34 @@ test.describe("walk-in / freebie checkout", () => {
     expect(body.items).toHaveLength(1);
   });
 });
+
+test.describe("orders, sales and price adjustments", () => {
+  test("import orders sends the platform and file", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/orders");
+    await page.getByRole("button", { name: "Import orders" }).click();
+    const dialog = page.getByRole("dialog", { name: "Import orders" });
+    await dialog.getByText("Lazada", { exact: true }).click();
+    await dialog.getByLabel("Spreadsheet file").setInputFiles({ name: "orders.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2") });
+    await expect(dialog).toContainText("orders.csv");
+    const req = page.waitForRequest((r) => r.url().includes("/api/orders/import-orders"));
+    await dialog.getByRole("button", { name: "Import" }).click();
+    expect((await req).postData()).toContain("LAZADA");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("adjust price previews and applies the change", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/price-adjustments");
+    await page.getByRole("button", { name: "Adjust price of Ceramic Mug 12oz (White)" }).filter({ visible: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Adjust price" });
+    await expect(dialog).toContainText("Supplier price up");
+    await dialog.getByText("Discount", { exact: true }).click();
+    await dialog.getByLabel("Value (%)").fill("20");
+    await expect(dialog.locator(".adj-preview")).toContainText("199.20");
+    const req = page.waitForRequest((r) => r.url().includes("/api/price-adjustments/apply"));
+    await dialog.getByRole("button", { name: "Apply new price" }).click();
+    expect((await req).postDataJSON()).toMatchObject({ targetType: "Product", adjustmentType: "discount", valueType: "percentage", value: 20 });
+    await expect(dialog).toBeHidden();
+  });
+});

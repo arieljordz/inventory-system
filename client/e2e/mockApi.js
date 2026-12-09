@@ -57,6 +57,25 @@ const PRODUCTS = [
 const ITEMS = PRODUCTS.map((p) => ({ ...p, sku: p.sku.replace("SKU", "ITM"), retailPrice: p.price + 50, supplier: "Local" }));
 
 // [method, url substring, body] — first match wins
+const ORDERS = PRODUCTS.slice(0, 4).map((p, i) => ({
+  _id: "o" + i,
+  platform: ["shopee", "tiktok", "lazada", "shopee"][i],
+  platformOrderId: "2612" + (480000 + i * 7919),
+  orderNumber: i === 2 ? "" : "SPX" + (990000 + i * 31),
+  productName: p.name,
+  productVariant: p.variant,
+  product: { name: p.name, variant: p.variant },
+  quantity: i + 1,
+  price: p.price,
+  orderDate: day,
+  status: ["Completed", "On Process", "Returned", "Completed"][i],
+  isPaid: i !== 1,
+}));
+const HISTORY = [
+  { _id: "h1", adjustmentType: "markup", valueType: "percentage", value: 10, oldPrice: 226.36, newPrice: 249, notes: "Supplier price up", createdAt: day },
+  { _id: "h2", adjustmentType: "discount", valueType: "fixed", value: 20, oldPrice: 246.36, newPrice: 226.36, createdAt: day },
+];
+
 const MONTHS = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const plat = (f, base) => MONTHS.map((month, i) => ({
   month,
@@ -70,6 +89,13 @@ const CHARTS = {
 };
 
 const ROUTES = [
+  ["GET", "/api/orders/stats", () => ({ overall: 1840, shopee: 1012, tiktok: 538, lazada: 290 })],
+  ["GET", "/api/orders", () => ({ orders: ORDERS, totalOrders: 4, totalPages: 1 })],
+  ["GET", "/api/sales/stats", () => ({ totalSales: 186420, totalOrders: 512, paidOrders: 470, unpaidOrders: 42 })],
+  ["GET", "/api/sales/order-sales", () => ({ orders: ORDERS, totalOrders: 4, totalPages: 1 })],
+  ["GET", "/api/price-adjustments/", () => ({ data: HISTORY })],
+  ["POST", "/api/price-adjustments/apply", () => ({ message: "Adjustment applied" })],
+  ["POST", "/api/orders/import-orders", () => ({ details: { imported: [], skipped: [] } })],
   ["GET", "/api/walk-ins/stats", () => ({ totalSales: 48250, transactionCount: 132, avgTransactionValue: 365.53, topSellingItem: { name: "Ceramic Mug 12oz", quantity: 58 } })],
   ["GET", "/api/freebies/stats", () => ({ transactionCount: 14, totalReferenceValue: 6120, avgTransactionValue: 437.14, topSellingItem: { name: "Sticker Pack", quantity: 22 } })],
   ["GET", "/api/dashboard/charts", () => CHARTS],

@@ -4,10 +4,9 @@ import {
   getSalesStats,
   getOrders,
 } from "../services/salesService";
-import { getCurrentDate, getPastWeekDate } from "../utils/commonUtils";
 import { useDebounce } from "./useDebounce";
 
-export const useSalesData = (initialItemsPerPage = 5) => {
+export const useSalesData = (initialItemsPerPage = 10) => {
   /** Core state */
   const [orders, setOrders] = useState([]);
   const [stats, setStats] = useState({
@@ -16,7 +15,7 @@ export const useSalesData = (initialItemsPerPage = 5) => {
     revenueToday: 0,
     unpaidOrders: 0,
   });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   /** Search & pagination */
   const [searchTerm, setSearchTerm] = useState("");
@@ -24,15 +23,7 @@ export const useSalesData = (initialItemsPerPage = 5) => {
   const [itemsPerPage, setItemsPerPage] = useState(initialItemsPerPage);
   const [totalItems, setTotalItems] = useState(0);
 
-  /** Date filter */
-  const [dateRange, setDateRange] = useState({
-    startDate: getPastWeekDate(),
-    endDate: getCurrentDate(),
-  });
-
-  const debouncedSearchTerm = useDebounce(searchTerm, 1000);
-
-  // console.log("dateRange:", dateRange);
+  const debouncedSearchTerm = useDebounce(searchTerm, 400);
 
   /** Fetch sales */
   const fetchSales = useCallback(async () => {
@@ -78,10 +69,10 @@ export const useSalesData = (initialItemsPerPage = 5) => {
       const res = await getSalesStats();
       // console.log("stats res:", res);
 
-      setStats(res.data || []);
+      setStats(res.data || {});
     } catch (error) {
       console.error("Failed to fetch stats:", error);
-      setStats([]);
+      setStats({});
     }
   }, []);
 
@@ -101,5 +92,6 @@ export const useSalesData = (initialItemsPerPage = 5) => {
     setItemsPerPage,
     totalItems,
     fetchSales,
+    fetchStats,
   };
 };

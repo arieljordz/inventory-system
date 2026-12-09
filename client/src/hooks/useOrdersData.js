@@ -3,16 +3,16 @@ import { useState, useEffect, useCallback } from "react";
 import { getAllOrders, getOrderStatsByPlatform } from "../services/orderService";
 import { useDebounce } from "./useDebounce";
 
-export const useOrdersData = (initialItemsPerPage = 5) => {
+export const useOrdersData = (initialItemsPerPage = 10) => {
   const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(initialItemsPerPage);
   const [totalItems, setTotalItems] = useState(0);
 
-  const debouncedSearchTerm = useDebounce(searchTerm, 1000);
+  const debouncedSearchTerm = useDebounce(searchTerm, 400);
   
   const [stats, setStats] = useState({
     overall: 0,
@@ -64,12 +64,7 @@ export const useOrdersData = (initialItemsPerPage = 5) => {
       setStats(res.data);
     } catch (error) {
       console.error("Fetch error:", error);
-      setStats({
-        availableProductCount: 0,
-        totalAvailableQuantity: 0,
-        totalInToday: 0,
-        totalOutToday: 0,
-      });
+      setStats({ overall: 0, shopee: 0, tiktok: 0, lazada: 0 });
     }
   }, []);
 
@@ -88,6 +83,7 @@ export const useOrdersData = (initialItemsPerPage = 5) => {
     setItemsPerPage,
     totalItems,
     fetchOrders,
+    fetchOrderStats,
     stats,
   };
 };

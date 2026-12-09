@@ -1,262 +1,139 @@
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "react-toastify";
-import Swal from "sweetalert2";
-import {
-  getProducts,
-  getAllItems,
-  applyAdjustment,
-  getAdjustmentsByTarget,
-} from "../services/adjustmentService";
-import { useSpinner } from "../context/SpinnerContext";
+import { getProducts, getAllItems, applyAdjustment, getAdjustmentsByTarget } from "../services/adjustmentService";
 import { useDebounce } from "./useDebounce";
 
-export const useAdjustmentsData = (initialItemsPerPage = 5) => {
-  const { showSpinner, hideSpinner } = useSpinner();
+export const DEFAULT_ADJUSTMENT = {
+  adjustmentType: "markup",
+  valueType: "percentage",
+  value: "",
+  notes: "",
+};
 
-  // 🔹 Tabs
-  const [activeTab, setActiveTab] = useState("products"); // "products" | "items"
+// New price after a markup or discount; never below zero
+export const adjustedPrice = (base, { adjustmentType, valueType, value }) => {
+  const b = Number(base) || 0;
+  const v = Number(value) || 0;
+  const delta = valueType === "percentage" ? (b * v) / 100 : v;
+  return Math.max(0, adjustmentType === "discount" ? b - delta : b + delta);
+};
 
-  // 🔹 Data
-  const [products, setProducts] = useState([]);
-  const [items, setItems] = useState([]);
+export const useAdjustmentsData = (initialItemsPerPage = 10) => {
+  const [activeTab, setActiveTabState] = useState("products"); // "products" | "items"
+  const [rows, setRows] = useState([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  // 🔹 Modal
-  const [selected, setSelected] = useState(null);
-  const [showModal, setShowModal] = useState(false);
-
-  // 🔹 Adjustment form
-  const defaultAdjustment = {
-    adjustmentType: "markup",
-    valueType: "percentage",
-    value: 0,
-    notes: "",
-  };
-  const [adjustment, setAdjustment] = useState(defaultAdjustment);
-
-  // 🔹 History
-  const [adjustmentHistory, setAdjustmentHistory] = useState([]);
-
-  // 🔹 Search & Pagination
-  const [searchTerm, setSearchTerm] = useState("");
-  const debouncedSearchTerm = useDebounce(searchTerm, 1000);
+  const [searchTerm, setSearchTermState] = useState("");
+  const debouncedSearchTerm = useDebounce(searchTerm, 400);
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(initialItemsPerPage);
-  const [totalItems, setTotalItems] = useState(0);
 
-  // 🔹 Loading
-  const [loading, setLoading] = useState(false);
+  // Dialog
+  const [selected, setSelected] = useState(null);
+  const [adjustment, setAdjustment] = useState(DEFAULT_ADJUSTMENT);
+  const [history, setHistory] = useState(null); // null while loading
+  const [saving, setSaving] = useState(false);
 
-  // ========= HELPERS =========
-  const getTargetType = useCallback(
-    (tab = activeTab) => (tab === "products" ? "Product" : "Item"),
-    [activeTab]
-  );
+  const targetType = activeTab === "products" ? "Product" : "Item";
 
-  const resetAdjustmentForm = () => setAdjustment(defaultAdjustment);
+  const setActiveTab = (tab) => {
+    setActiveTabState(tab);
+    setCurrentPage(1);
+  };
+  const setSearchTerm = (v) => {
+    setSearchTermState(v);
+    setCurrentPage(1);
+  };
 
-  // ========= FETCH HANDLERS =========
-  const fetchProducts = useCallback(
-    async (page, limit, search) => {
-      setLoading(true);
-      try {
-        const res = await getProducts({ page, limit, search });
-        setProducts(res.data?.products || []);
-        setTotalItems(res.data?.totalProducts || 0);
-
-        if (page > res.data?.totalPages) {
-          setCurrentPage(res.data?.totalPages || 1);
-        }
-        return res; // ✅ return response for chaining
-      } catch (err) {
-        console.error("Fetch products failed:", err);
-        setProducts([]);
-        setTotalItems(0);
-      } finally {
-        setLoading(false);
-      }
-    },
-    []
-  );
-
-  const fetchItems = useCallback(
-    async (page, limit, search) => {
-      setLoading(true);
-      try {
-        const res = await getAllItems({ page, limit, search });
-        setItems(res.data?.items || []);
-        setTotalItems(res.data?.totalItems || 0);
-
-        if (page > res.data?.totalPages) {
-          setCurrentPage(res.data?.totalPages || 1);
-        }
-        return res; // ✅ return response for chaining
-      } catch (err) {
-        console.error("Fetch items failed:", err);
-        setItems([]);
-        setTotalItems(0);
-      } finally {
-        setLoading(false);
-      }
-    },
-    []
-  );
-
-  const fetchAdjustmentHistory = useCallback(async (targetType, targetId) => {
+  const refreshData = useCallback(async () => {
+    setLoading(true);
     try {
-      const res = await getAdjustmentsByTarget(targetType, targetId);
-      setAdjustmentHistory(res.data || []);
+      const fetcher = activeTab === "products" ? getProducts : getAllItems;
+      const res = await fetcher({ page: currentPage, limit: itemsPerPage, search: debouncedSearchTerm });
+      const list = activeTab === "products" ? res.data?.products : res.data?.items;
+      const total = activeTab === "products" ? res.data?.totalProducts : res.data?.totalItems;
+      setRows(list || []);
+      setTotalItems(total || 0);
+      if (res.data?.totalPages && currentPage > res.data.totalPages) setCurrentPage(res.data.totalPages);
     } catch (err) {
-      console.error("Failed to fetch adjustment history:", err);
-      toast.error("Failed to refresh adjustment history");
+      console.error(`Fetch ${activeTab} failed:`, err);
+      setRows([]);
+      setTotalItems(0);
+    } finally {
+      setLoading(false);
     }
-  }, []);
+  }, [activeTab, currentPage, itemsPerPage, debouncedSearchTerm]);
 
-  // ========= CENTRAL REFRESH =========
-  const refreshData = useCallback(() => {
-    if (activeTab === "products") {
-      return fetchProducts(currentPage, itemsPerPage, debouncedSearchTerm);
-    } else {
-      return fetchItems(currentPage, itemsPerPage, debouncedSearchTerm);
-    }
-  }, [activeTab, currentPage, itemsPerPage, debouncedSearchTerm, fetchProducts, fetchItems]);
-
-  // ========= EFFECTS =========
   useEffect(() => {
     refreshData();
   }, [refreshData]);
 
-  useEffect(() => {
-    setCurrentPage(1); // Reset page when search changes
-  }, [debouncedSearchTerm]);
-
-  useEffect(() => {
-    setCurrentPage(1); // Reset page when switching tabs
-  }, [activeTab]);
-
-  // ========= MODAL =========
-  const openModal = async (row) => {
-    const targetType = getTargetType();
-    setSelected(row);
-    setShowModal(true);
-
+  const loadHistory = useCallback(async (type, id) => {
+    setHistory(null);
     try {
-      showSpinner();
-      await fetchAdjustmentHistory(targetType, row._id);
+      const res = await getAdjustmentsByTarget(type, id);
+      setHistory(res.data || []);
     } catch (err) {
-      console.error("Failed to load adjustment history:", err);
-    } finally {
-      hideSpinner();
+      console.error("Failed to fetch adjustment history:", err);
+      setHistory([]);
     }
+  }, []);
+
+  const openModal = (row) => {
+    setSelected(row);
+    setAdjustment(DEFAULT_ADJUSTMENT);
+    loadHistory(targetType, row._id);
   };
 
   const closeModal = () => {
+    if (saving) return;
     setSelected(null);
-    setShowModal(false);
-    resetAdjustmentForm();
-    // Keep history for debugging if needed
+    setAdjustment(DEFAULT_ADJUSTMENT);
   };
 
-  // ========= FORM =========
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setAdjustment((prev) => ({ ...prev, [name]: value }));
-  };
+  const handleChange = (name, value) => setAdjustment((prev) => ({ ...prev, [name]: value }));
 
-  const handleApply = async (e) => {
-    if (e) e.preventDefault();
-    if (!selected) return;
-
-    const result = await Swal.fire({
-      title: "Are you sure?",
-      text: "Do you want to apply this price adjustment?",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#3085d6",
-      cancelButtonColor: "#d33",
-      confirmButtonText: "Yes, apply it!",
-    });
-
-    if (!result.isConfirmed) return;
-
+  // Applies the adjustment, then closes the dialog and refreshes the list
+  const handleApply = async () => {
+    if (!selected) return false;
+    setSaving(true);
     try {
-      showSpinner();
-      const targetType = getTargetType();
-
-      const payload = {
-        targetType,
-        targetId: selected._id,
-        ...adjustment,
-      };
-
-      await applyAdjustment(payload);
-
-      resetAdjustmentForm();
-      closeModal();
-
-      // ✅ Centralized refresh
-      const updatedList = await refreshData();
-
-      // 🔹 Refresh history
-      await fetchAdjustmentHistory(targetType, selected._id);
-
-      // 🔹 Refresh selected details (from updated list)
-      try {
-        const fresh =
-          activeTab === "products"
-            ? updatedList?.data?.products?.find((p) => p._id === selected._id)
-            : updatedList?.data?.items?.find((i) => i._id === selected._id);
-
-        if (fresh) setSelected(fresh);
-      } catch (err) {
-        console.error("Failed to refresh selected:", err);
-      }
-
-      toast.success("Price adjusted successfully!");
+      await applyAdjustment({ targetType, targetId: selected._id, ...adjustment, value: Number(adjustment.value) });
+      const newPrice = adjustedPrice(selected.price, adjustment);
+      toast.success(`Price updated to ₱${newPrice.toFixed(2)}`);
+      setSelected(null);
+      setAdjustment(DEFAULT_ADJUSTMENT);
+      refreshData();
+      return true;
     } catch (err) {
       console.error(err);
-      toast.error("Failed to apply adjustment");
+      toast.error(err.response?.data?.message || "Failed to apply adjustment");
+      return false;
     } finally {
-      hideSpinner();
+      setSaving(false);
     }
   };
 
-  // ========= RETURN =========
   return {
-    // Tabs
     activeTab,
     setActiveTab,
-
-    // Data
-    products,
-    items,
-
-    // Modal
-    showModal,
-    openModal,
-    closeModal,
-    selected,
-
-    // Form
-    adjustment,
-    handleChange,
-    handleApply,
-
-    // History
-    adjustmentHistory,
-
-    // Search & Pagination
+    rows,
+    totalItems,
+    loading,
     searchTerm,
     setSearchTerm,
     currentPage,
     setCurrentPage,
     itemsPerPage,
     setItemsPerPage,
-    totalItems,
-
-    // Loading
-    loading,
-
-    // Refresh
-    refreshData,
+    selected,
+    openModal,
+    closeModal,
+    adjustment,
+    handleChange,
+    handleApply,
+    history,
+    saving,
   };
 };

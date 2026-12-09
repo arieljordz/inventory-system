@@ -1,175 +1,204 @@
-import React, { useEffect, useRef, useMemo } from "react";
-import { Modal, Button, Form } from "react-bootstrap";
-import { TextInput, TextArea, SelectInput } from "../../components/FormInputs";
-import AdjustmentsHistoryList from "./AdjustmentsHistoryList";
-import { formatAmount } from "../../utils/commonUtils";
+import React, { useEffect, useRef, useState } from "react";
+import { Modal, Button, Form, Spinner } from "react-bootstrap";
+import { LuArrowRight } from "react-icons/lu";
+import { formatAmount, formatDate } from "../../utils/commonUtils";
+import { adjustedPrice } from "../../hooks/useAdjustmentsData";
 
-const AdjustmentsModal = ({
-  show,
-  onClose,
-  selected,
-  adjustment,
-  onChange,
-  onApply,
-  adjustmentHistory,
-  activeTab,
-}) => {
+/** Radio buttons styled as a segmented control */
+const Segmented = ({ name, value, options, onChange, label }) => (
+  <fieldset>
+    <legend className="form-label fs-6 mb-2">{label}</legend>
+    <div className="btn-group w-100" role="group">
+      {options.map(([v, text]) => (
+        <React.Fragment key={v}>
+          <input
+            type="radio"
+            className="btn-check"
+            name={name}
+            id={`${name}-${v}`}
+            checked={value === v}
+            onChange={() => onChange(name, v)}
+          />
+          <label className="btn btn-outline-primary" htmlFor={`${name}-${v}`}>
+            {text}
+          </label>
+        </React.Fragment>
+      ))}
+    </div>
+  </fieldset>
+);
+
+const HISTORY_PAGE = 5;
+
+const History = ({ history }) => {
+  const [shown, setShown] = useState(HISTORY_PAGE);
+  if (history === null) {
+    return (
+      <div className="placeholder-glow" aria-hidden="true">
+        <span className="placeholder col-12 rounded mb-2" />
+        <span className="placeholder col-10 rounded" />
+      </div>
+    );
+  }
+  if (!history.length) return <p className="small text-body-secondary m-0">No adjustments yet.</p>;
+  return (
+    <>
+      <ul className="list-unstyled m-0 adj-history">
+        {history.slice(0, shown).map((h) => {
+          const discount = h.adjustmentType === "discount";
+          const amount = h.valueType === "percentage" ? `${h.value}%` : formatAmount(h.value);
+          return (
+            <li key={h._id}>
+              <div className="d-flex align-items-center flex-wrap gap-2 tabular-nums">
+                <span className="text-body-secondary">{formatAmount(h.oldPrice)}</span>
+                <LuArrowRight aria-hidden="true" className="text-body-secondary" />
+                <span className="fw-semibold">{formatAmount(h.newPrice)}</span>
+                <span className={`badge rounded-pill bg-${discount ? "danger" : "success"}-subtle text-${discount ? "danger" : "success"}-emphasis`}>
+                  {discount ? "−" : "+"}
+                  {amount} {discount ? "discount" : "markup"}
+                </span>
+                {h.createdAt && <span className="small text-body-secondary ms-auto">{formatDate(h.createdAt)}</span>}
+              </div>
+              {h.notes && <div className="small text-body-secondary mt-1">{h.notes}</div>}
+            </li>
+          );
+        })}
+      </ul>
+      {history.length > shown && (
+        <button type="button" className="btn btn-link btn-sm px-0" onClick={() => setShown((s) => s + HISTORY_PAGE)}>
+          Show older ({history.length - shown} more)
+        </button>
+      )}
+    </>
+  );
+};
+
+const AdjustmentsModal = ({ selected, kind, adjustment, onChange, onApply, onClose, history, saving }) => {
   const valueRef = useRef(null);
+  const show = !!selected;
 
-  // 🔹 Autofocus on value input when modal opens
   useEffect(() => {
-    if (show && valueRef.current) {
-      valueRef.current.focus();
-    }
+    if (show) setTimeout(() => valueRef.current?.focus(), 150);
   }, [show]);
 
-  // 🔹 Compute the new price after applying adjustment
-  const computedPrice = useMemo(() => {
-    if (!selected?.price) return null;
-
-    const basePrice = selected.price;
-    const val = Number(adjustment.value) || 0;
-
-    let newPrice = basePrice;
-
-    if (adjustment.adjustmentType === "markup") {
-      newPrice =
-        adjustment.valueType === "percentage"
-          ? basePrice + (basePrice * val) / 100
-          : basePrice + val;
-    } else if (adjustment.adjustmentType === "discount") {
-      newPrice =
-        adjustment.valueType === "percentage"
-          ? basePrice - (basePrice * val) / 100
-          : basePrice - val;
-    }
-
-    return newPrice < 0 ? 0 : newPrice;
-  }, [selected?.price, adjustment]);
-
-  // 🔹 Validation: disable Apply if no product/item or invalid adjustment
-  const isApplyDisabled =
-    !selected || !adjustment.value || Number(adjustment.value) === 0;
+  const value = Number(adjustment.value) || 0;
+  const valid = value > 0 && (adjustment.valueType !== "percentage" || adjustment.adjustmentType !== "discount" || value <= 100);
+  const newPrice = selected ? adjustedPrice(selected.price, adjustment) : 0;
+  const diff = selected ? newPrice - selected.price : 0;
 
   return (
-    <Modal show={show} onHide={onClose} backdrop="static" size="lg">
-      <Form onSubmit={onApply}>
-        {/* HEADER */}
-        <Modal.Header closeButton className="bg-success text-white">
-          <Modal.Title>Price Adjustments</Modal.Title>
+    <Modal show={show} onHide={onClose} backdrop="static" size="lg" fullscreen="md-down" scrollable aria-labelledby="adjust-title">
+      <Form
+        className="d-flex flex-column h-100 overflow-hidden"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid) onApply();
+        }}
+      >
+        <Modal.Header closeButton={!saving}>
+          <Modal.Title as="h2" className="fs-5" id="adjust-title">
+            Adjust price
+          </Modal.Title>
         </Modal.Header>
 
-        {/* BODY */}
-        <Modal.Body>
-          {!selected ? (
-            <p className="text-muted">No product or item selected.</p>
-          ) : (
-            <>
-              {/* Basic Info */}
-              <div className="mb-3">
-                <p className="fw-bold mb-1">
-                  {activeTab === "products" ? "Product:" : "Item:"}{" "}
-                  <span className="text-primary">{selected.name}</span>
-                </p>
-                <p className="fw-bold mb-0">
-                  Variant: <span className="text-secondary">{selected.variant}</span>
-                </p>
+        {selected && (
+          <Modal.Body>
+            <div className="adj-target mb-4">
+              <div className="min-w-0">
+                <div className="small text-body-secondary">{kind}</div>
+                <div className="fw-semibold">{selected.name}</div>
+                {selected.variant && <div className="small text-body-secondary">{selected.variant}</div>}
               </div>
-
-              {/* Adjustment Settings */}
-              <div className="row">
-                <div className="col-md-6">
-                  <SelectInput
-                    label="Adjustment Type"
-                    name="adjustmentType"
-                    value={adjustment.adjustmentType}
-                    onChange={onChange}
-                    options={[
-                      { value: "markup", label: "Markup" },
-                      { value: "discount", label: "Discount" },
-                    ]}
-                  />
-                </div>
-                <div className="col-md-6">
-                  <SelectInput
-                    label="Value Type"
-                    name="valueType"
-                    value={adjustment.valueType}
-                    onChange={onChange}
-                    options={[
-                      { value: "percentage", label: "Percentage (%)" },
-                      { value: "fixed", label: "Fixed Amount" },
-                    ]}
-                  />
-                </div>
+              <div className="text-end">
+                <div className="small text-body-secondary">Current price</div>
+                <div className="fs-5 fw-bold tabular-nums">{formatAmount(selected.price)}</div>
               </div>
+            </div>
 
-              {/* Value + Preview */}
-              <div className="row">
-                <div className="col-md-6">
-                  <TextInput
-                    label="Value"
-                    name="value"
+            <div className="row g-3 mb-3">
+              <div className="col-sm-6">
+                <Segmented
+                  label="Change"
+                  name="adjustmentType"
+                  value={adjustment.adjustmentType}
+                  onChange={onChange}
+                  options={[
+                    ["markup", "Markup"],
+                    ["discount", "Discount"],
+                  ]}
+                />
+              </div>
+              <div className="col-sm-6">
+                <Segmented
+                  label="By"
+                  name="valueType"
+                  value={adjustment.valueType}
+                  onChange={onChange}
+                  options={[
+                    ["percentage", "Percent (%)"],
+                    ["fixed", "Amount (₱)"],
+                  ]}
+                />
+              </div>
+              <div className="col-sm-6">
+                <Form.Group controlId="adjust-value">
+                  <Form.Label>{adjustment.valueType === "percentage" ? "Value (%)" : "Value (₱)"}</Form.Label>
+                  <Form.Control
+                    ref={valueRef}
                     type="number"
-                    value={adjustment.value}
-                    onChange={onChange}
-                    placeholder="Enter adjustment value"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
                     required
-                    min="1"
-                    inputRef={valueRef}
+                    value={adjustment.value}
+                    isInvalid={adjustment.value !== "" && !valid}
+                    onChange={(e) => onChange("value", e.target.value)}
                   />
-                </div>
-                <div className="col-md-6 d-flex align-items-end">
-                  <div className="w-100 mt-3 p-3 border rounded bg-light">
-                    <p className="mb-1">
-                      <strong>Current Price:</strong> {formatAmount(selected.price)}
-                    </p>
-                    <p className="mb-0">
-                      <strong>New Price:</strong>{" "}
-                      <span
-                        className={
-                          adjustment.adjustmentType === "discount"
-                            ? "text-danger fw-bold"
-                            : "text-success fw-bold"
-                        }
-                      >
-                        ₱{computedPrice?.toFixed(2)}
+                  <Form.Control.Feedback type="invalid">
+                    {value <= 0 ? "Enter a value above zero." : "A discount can't be more than 100%."}
+                  </Form.Control.Feedback>
+                </Form.Group>
+              </div>
+              <div className="col-sm-6">
+                <div className="adj-preview" aria-live="polite">
+                  <div className="small text-body-secondary">New price</div>
+                  <div className="d-flex align-items-baseline gap-2 flex-wrap">
+                    <span className="fs-4 fw-bold tabular-nums">{formatAmount(newPrice)}</span>
+                    {valid && (
+                      <span className={`small fw-semibold ${diff < 0 ? "text-danger" : "text-success"}`}>
+                        {diff < 0 ? "−" : "+"}
+                        {formatAmount(Math.abs(diff))}
                       </span>
-                    </p>
+                    )}
                   </div>
                 </div>
               </div>
-
-              {/* Notes */}
-              <div className="row">
-                <div className="col-12">
-                  <TextArea
-                    label="Notes"
-                    name="notes"
+              <div className="col-12">
+                <Form.Group controlId="adjust-notes">
+                  <Form.Label>Notes (optional)</Form.Label>
+                  <Form.Control
+                    as="textarea"
+                    rows={2}
                     value={adjustment.notes}
-                    onChange={onChange}
-                    placeholder="Optional notes"
+                    placeholder="Why the price is changing"
+                    onChange={(e) => onChange("notes", e.target.value)}
                   />
-                </div>
+                </Form.Group>
               </div>
+            </div>
 
-              {/* History */}
-              <div className="row mt-1">
-                <div className="col-12">
-                  <AdjustmentsHistoryList history={adjustmentHistory} />
-                </div>
-              </div>
-            </>
-          )}
-        </Modal.Body>
+            <h3 className="form-section-title">History</h3>
+            <History key={selected._id} history={history} />
+          </Modal.Body>
+        )}
 
-        {/* FOOTER */}
         <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            <i className="fas fa-times-circle me-1"></i> Cancel
+          <Button variant="outline-secondary" onClick={onClose} disabled={saving}>
+            Cancel
           </Button>
-          <Button type="submit" variant="success" disabled={isApplyDisabled}>
-            <i className="fas fa-check-circle me-1"></i> Apply
+          <Button type="submit" disabled={!valid || saving}>
+            {saving && <Spinner size="sm" className="me-2" aria-hidden="true" />}
+            Apply new price
           </Button>
         </Modal.Footer>
       </Form>
