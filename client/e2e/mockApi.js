@@ -70,6 +70,8 @@ const CHARTS = {
 };
 
 const ROUTES = [
+  ["GET", "/api/walk-ins/stats", () => ({ totalSales: 48250, transactionCount: 132, avgTransactionValue: 365.53, topSellingItem: { name: "Ceramic Mug 12oz", quantity: 58 } })],
+  ["GET", "/api/freebies/stats", () => ({ transactionCount: 14, totalReferenceValue: 6120, avgTransactionValue: 437.14, topSellingItem: { name: "Sticker Pack", quantity: 22 } })],
   ["GET", "/api/dashboard/charts", () => CHARTS],
   ["GET", "/api/products/stats", () => ({ availableProductCount: 248, totalAvailableQuantity: 12430, totalInToday: 86, totalOutToday: 64 })],
   ["GET", "/api/products", () => ({ products: PRODUCTS, totalProducts: 48, totalPages: 5, currentPage: 1 })],

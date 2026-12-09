@@ -395,3 +395,10 @@
   vertical-align: -2px;
   margin-right: 0.125rem;
 }
+
+// Long values (e.g. a top item's name) stay on one line
+.stat-value {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

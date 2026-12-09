@@ -136,3 +136,45 @@ test.describe("inventory flows", () => {
     await expect(dialog.getByRole("button", { name: "Save product" })).toBeInViewport();
   });
 });
+
+test.describe("walk-in / freebie checkout", () => {
+  const openCart = async (page, info) => {
+    if (info.project.name === "phone") await page.getByRole("button", { name: /View cart/ }).click();
+    return info.project.name === "phone" ? page.locator(".pos-sheet") : page.locator(".pos-cart-card");
+  };
+
+  test("sale sends the cart with the payment method", async ({ page }, info) => {
+    await mockApi(page);
+    await page.goto("/walk-ins");
+    await page.getByRole("button", { name: "Add Ceramic Mug 12oz (White) to cart" }).click();
+    await page.getByRole("button", { name: "Increase quantity of Ceramic Mug 12oz (White)" }).first().click();
+    await page.getByRole("button", { name: "Add Desk Planner 2027 (A5) to cart" }).isDisabled();
+    const cart = await openCart(page, info);
+    await expect(cart).toContainText("Cart · 2 items");
+    await cart.getByText("GCash", { exact: true }).click();
+    await cart.getByRole("button", { name: /Complete sale/ }).click();
+    const req = page.waitForRequest((r) => r.url().endsWith("/api/walk-ins") && r.method() === "POST");
+    await page.getByRole("dialog", { name: "Complete this sale?" }).getByRole("button", { name: "Complete sale" }).click();
+    expect((await req).postDataJSON()).toMatchObject({
+      paymentMethod: "GCash",
+      items: [{ itemId: "000000000000000000000001", quantity: 2 }],
+    });
+  });
+
+  test("switching to Freebie keeps the cart and drops payment", async ({ page }, info) => {
+    await mockApi(page);
+    await page.goto("/walk-ins");
+    await page.getByRole("button", { name: "Add Canvas Tote Bag with a very long product name that needs to wrap onto two lines (Natural) to cart" }).click();
+    await page.getByRole("button", { name: "Freebie" }).click();
+    await expect(page).toHaveURL(/\/freebies$/);
+    const cart = await openCart(page, info);
+    await expect(cart).toContainText("Cart · 1 item");
+    await expect(cart.getByText("Payment method")).toHaveCount(0);
+    await cart.getByRole("button", { name: "Record freebie" }).click();
+    const req = page.waitForRequest((r) => r.url().endsWith("/api/freebies") && r.method() === "POST");
+    await page.getByRole("dialog", { name: "Record this freebie?" }).getByRole("button", { name: "Record freebie" }).click();
+    const body = (await req).postDataJSON();
+    expect(body.paymentMethod).toBeUndefined();
+    expect(body.items).toHaveLength(1);
+  });
+});

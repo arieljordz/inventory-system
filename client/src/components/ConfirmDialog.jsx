@@ -50,10 +50,10 @@ export const ConfirmProvider = ({ children }) => {
   return (
     <ConfirmContext.Provider value={confirm}>
       {children}
-      <Modal show={!!options} onHide={() => close(false)} centered>
+      <Modal show={!!options} onHide={() => close(false)} centered aria-labelledby="confirm-title">
         <Form onSubmit={handleConfirm}>
           <Modal.Header closeButton>
-            <Modal.Title as="h2" className="fs-5">
+            <Modal.Title as="h2" className="fs-5" id="confirm-title">
               {options?.title ?? "Are you sure?"}
             </Modal.Title>
           </Modal.Header>
