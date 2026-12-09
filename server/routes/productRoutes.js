@@ -19,9 +19,9 @@ import { authorize } from "../middlewares/roleMiddleware.js";
 
 const router = express.Router();
 
-// Public routes
-router.get("/", getProducts);
-router.get("/stats", getInventoryStats); 
+// Read routes
+router.get("/", authenticate, getProducts);
+router.get("/stats", authenticate, getInventoryStats); 
 
 // Static export/import routes should come BEFORE dynamic :id
 router.get("/export-products", authenticate, exportProducts);

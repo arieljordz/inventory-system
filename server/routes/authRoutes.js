@@ -10,6 +10,7 @@ const router = Router();
 
 router.post("/google-login", googleLogin);
 router.get("/me", authenticate, getMe);
-router.post("/logout", authenticate, logout); 
+// No auth needed to clear the cookie, so unverified users can sign out too
+router.post("/logout", logout);
 
 export default router;

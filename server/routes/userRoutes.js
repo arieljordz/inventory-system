@@ -15,8 +15,8 @@ const router = Router();
 
 // Protected routes — only logged in users can manage users
 router.post("/", authenticate, authorize(UserRoleEnum.ADMIN),createUser);
-router.get("/", authenticate, getUsers);
-router.get("/:id", authenticate, getUserById);
+router.get("/", authenticate, authorize(UserRoleEnum.ADMIN), getUsers);
+router.get("/:id", authenticate, authorize(UserRoleEnum.ADMIN), getUserById);
 router.put("/:id", authenticate, authorize(UserRoleEnum.ADMIN),updateUser);
 router.delete("/:id", authenticate, authorize(UserRoleEnum.ADMIN),deleteUser);
 

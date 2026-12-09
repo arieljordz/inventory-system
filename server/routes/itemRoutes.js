@@ -15,9 +15,9 @@ import { authenticate } from "../middlewares/authMiddleware.js";
 const router = express.Router();
 
 // 📦 Public Routes
-router.get("/", getAllItems);
-router.get("/stats", getInventoryStats); 
-router.get("/:id", getItemById);
+router.get("/", authenticate, getAllItems);
+router.get("/stats", authenticate, getInventoryStats);
+router.get("/:id", authenticate, getItemById);
 
 // 🔐 Protected Routes
 router.post("/", authenticate, upload.single("image"), addItem);

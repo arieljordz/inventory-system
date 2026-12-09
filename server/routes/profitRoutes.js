@@ -8,7 +8,7 @@ import { authenticate } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 
-router.get("/stats", getProfitStats);
+router.get("/stats", authenticate, getProfitStats);
 
 // 📌 Get all price profits (with pagination & search)
 router.get("/profits", authenticate, getOrdersWithProfits);

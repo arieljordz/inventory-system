@@ -9,8 +9,8 @@ import { authenticate } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 
-router.get("/", getAllOrders);
-router.get("/stats", getOrderStatsByPlatform);
+router.get("/", authenticate, getAllOrders);
+router.get("/stats", authenticate, getOrderStatsByPlatform);
 router.post("/import-orders", authenticate, memoryUpload.single("file"), importOrdersByPlatform); 
 
 export default router;

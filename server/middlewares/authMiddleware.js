@@ -24,6 +24,11 @@ export const authenticate = async (req, res, next) => {
       return res.status(401).json({ message: "User not found" });
     }
 
+    // Accounts awaiting admin approval hold a valid cookie but no access
+    if (!user.isVerified) {
+      return res.status(403).json({ message: "Account not verified" });
+    }
+
     req.user = user; // ✅ attach to request
     next();
   } catch (err) {

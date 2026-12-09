@@ -29,7 +29,7 @@ const adminOnly = [authenticate, authorize(UserRoleEnum.ADMIN)];
 
 router.get("/commission", authenticate, getCommission);
 
-router.put("/commission", authenticate, updateCommission);
+router.put("/commission", ...adminOnly, updateCommission);
 
 // 💾 Backups & restore (admin only)
 router.get("/collections", ...adminOnly, getCollections);
@@ -51,10 +51,10 @@ router.get("/feature-flags", authenticate, getFeatureFlags);
 
 router.get("/feature-flags/:key", authenticate, getFeatureFlag);
 
-router.put("/feature-flags/:key", authenticate, updateFeatureFlag);
+router.put("/feature-flags/:key", ...adminOnly, updateFeatureFlag);
 
-router.get("/number/:orderNumber", authenticate, getOrderByNumber);
+router.get("/number/:orderNumber", ...adminOnly, getOrderByNumber);
 
-router.put("/:id", authenticate, updateOrderById);
+router.put("/:id", ...adminOnly, updateOrderById);
 
 export default router;
