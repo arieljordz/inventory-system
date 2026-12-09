@@ -9,6 +9,7 @@ import { useAxiosInterceptor } from "./hooks/useAxiosInterceptor";
 // Layout
 import MainLayout from "./layouts/MainLayout";
 import AdminRoute from "./components/AdminRoute";
+import ProtectedRoute from "./components/ProtectedRoute";
 
 // Pages
 import LoginPage from "./pages/Login/LoginPage";
@@ -39,7 +40,13 @@ function App() {
           <Route path="/" element={<LoginPage />} />
 
           {/* Pages with layout */}
-          <Route element={<MainLayout />}>
+          <Route
+            element={
+              <ProtectedRoute>
+                <MainLayout />
+              </ProtectedRoute>
+            }
+          >
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/documentation" element={<Documentation />} />
             <Route path="/products" element={<ProductsPage />} />
@@ -51,7 +58,14 @@ function App() {
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/cost-profits" element={<ProfitsPage />} />
             <Route path="/price-adjustments" element={<AdjustmentsPage />} />
-            <Route path="/users" element={<UsersPage />} />
+            <Route
+              path="/users"
+              element={
+                <AdminRoute>
+                  <UsersPage />
+                </AdminRoute>
+              }
+            />
             <Route
               path="/settings"
               element={
