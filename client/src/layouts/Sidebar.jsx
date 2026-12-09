@@ -14,7 +14,7 @@ export const SidebarContent = ({ onNavigate, brandAction }) => {
     <>
       <div className="d-flex align-items-center">
         <Link to="/dashboard" className="app-brand flex-grow-1" onClick={onNavigate}>
-          <img src="/images/is-icon.png" alt="" />
+          <img src="/images/logo.svg" alt="" />
           <strong>Inventory</strong>
         </Link>
         {brandAction}

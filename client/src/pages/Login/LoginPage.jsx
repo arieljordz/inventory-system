@@ -47,7 +47,7 @@ const LoginPage = () => {
     <div className="login-page">
       <aside className="login-brand d-none d-lg-flex">
         <div className="d-flex align-items-center gap-2">
-          <img src="/images/is-icon.png" alt="" width="40" height="40" className="rounded-3 bg-white p-1" />
+          <img src="/images/logo.svg" alt="" width="40" height="40" className="login-brand-logo" />
           <span className="fw-semibold fs-5">Inventory</span>
         </div>
         <div>
@@ -61,7 +61,7 @@ const LoginPage = () => {
 
       <main className="login-main">
         <div className="login-card">
-          <img src="/images/is-icon.png" alt="" width="56" height="56" className="mb-3 d-lg-none" />
+          <img src="/images/logo.svg" alt="" width="56" height="56" className="mb-3 d-lg-none" />
           <h1 className="h3 fw-bold mb-1">Welcome back</h1>
           <p className="text-body-secondary mb-4">Sign in with your Google account to continue.</p>
 

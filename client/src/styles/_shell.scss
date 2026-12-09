@@ -32,7 +32,6 @@
   img {
     width: 34px;
     height: 34px;
-    border-radius: $border-radius;
   }
 
   strong {
@@ -444,4 +443,10 @@
   padding: 0.75rem;
   color: var(--bs-secondary-color);
   font-size: $font-size-sm;
+}
+
+// The logo tile is indigo too; a soft ring separates it from the indigo panel
+.login-brand-logo {
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
 }

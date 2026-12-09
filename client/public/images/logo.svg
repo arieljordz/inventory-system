@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Inventory">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7266ec"/>
+      <stop offset="1" stop-color="#4a3fc0"/>
+    </linearGradient>
+  </defs>
+  <!-- Tile -->
+  <rect width="64" height="64" rx="15" fill="url(#tile)"/>
+  <g transform="translate(32 32) scale(1.12) translate(-32 -32.5)">
+  <!-- Isometric box: amber lid, two white sides -->
+  <g stroke-linejoin="round" stroke-width="1.5">
+    <path d="M32 13 L49 22.5 L32 32 L15 22.5 Z" fill="#fbbf24" stroke="#fbbf24"/>
+    <path d="M15 22.5 L32 32 L32 51 L15 41.5 Z" fill="#ffffff" stroke="#ffffff"/>
+    <path d="M49 22.5 L32 32 L32 51 L49 41.5 Z" fill="#dcd9fb" stroke="#dcd9fb"/>
+  </g>
+  <!-- Tape across the lid and down the front edge -->
+  <path d="M23.5 17.75 L40.5 27.25 L40.5 31" fill="none" stroke="#d97706" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
