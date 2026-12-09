@@ -1,133 +1,87 @@
-// src/pages/ItemInventory/ItemModal.jsx
 import React, { useMemo } from "react";
-import { Modal, Button, Form, Row, Col } from "react-bootstrap";
+import { Modal, Button, Form, Row, Col, Spinner } from "react-bootstrap";
 import { UnitTypeEnum } from "../../enums/enums";
 import { TextInput, SelectInput } from "../../components/FormInputs";
 
-const ItemModal = ({
-  isOpen,
-  onClose,
-  form,
-  onChange,
-  onSubmit,
-  isEditMode,
-}) => {
-  /** 🔹 Build Unit Options */
+const Section = ({ title, children }) => (
+  <section className="mb-4">
+    <h3 className="form-section-title">{title}</h3>
+    {children}
+  </section>
+);
+
+const ItemModal = ({ isOpen, onClose, form, onChange, onSubmit, isEditMode, saving }) => {
   const unitOptions = useMemo(
-    () =>
-      Object.entries(UnitTypeEnum).map(([key, value]) => ({
-        label: value,
-        value: key,
-      })),
+    () => Object.entries(UnitTypeEnum).map(([key, value]) => ({ label: value, value: key })),
     []
   );
 
-  /** 🔹 Header style based on mode */
-  const headerClass = isEditMode
-    ? "bg-warning text-dark"
-    : "bg-success text-white";
-  const modalTitle = isEditMode ? "Edit Item" : "Add Item";
-
   return (
-    <Modal show={isOpen} onHide={onClose} backdrop="static" size="lg">
-      <Form onSubmit={onSubmit}>
-        <Modal.Header closeButton className={headerClass}>
-          <Modal.Title>{modalTitle}</Modal.Title>
+    <Modal show={isOpen} onHide={saving ? undefined : onClose} backdrop="static" size="lg" fullscreen="md-down" scrollable>
+      <Form onSubmit={onSubmit} className="d-flex flex-column h-100 overflow-hidden">
+        <Modal.Header closeButton={!saving}>
+          <Modal.Title as="h2" className="fs-5">
+            {isEditMode ? "Edit item" : "Add item"}
+          </Modal.Title>
         </Modal.Header>
 
         <Modal.Body>
-          {/* 🔹 Item Details */}
-          <Row>
-            <Col md={6}>
-              <TextInput
-                label="Item Name"
-                name="name"
-                value={form.name}
-                onChange={onChange}
-                placeholder="Enter item name"
-                required
-              />
-            </Col>
-            <Col md={6}>
-              <SelectInput
-                label="Unit"
-                name="unit"
-                value={form.unit}
-                onChange={onChange}
-                options={unitOptions}
-                required
-              />
-            </Col>
-          </Row>
+          <Section title="Basic info">
+            <Row className="g-3">
+              <Col md={6}>
+                <TextInput label="Item name" name="name" value={form.name} onChange={onChange} required />
+              </Col>
+              <Col sm={6} md={3}>
+                <TextInput label="Variant" name="variant" value={form.variant} onChange={onChange} placeholder="Optional" />
+              </Col>
+              <Col sm={6} md={3}>
+                <TextInput label="Supplier" name="supplier" value={form.supplier} onChange={onChange} placeholder="Optional" />
+              </Col>
+            </Row>
+          </Section>
 
-          {/* 🔹 Price & Quantity */}
-          <Row>
-            <Col md={4}>
-              <TextInput
-                label="Price"
-                name="price"
-                type="number"
-                value={form.price}
-                onChange={onChange}
-                placeholder="Enter item price"
-                required
-              />
-            </Col>
-            <Col md={4}>
-              <TextInput
-                label="Retail Price"
-                name="retailPrice"
-                type="number"
-                value={form.retailPrice}
-                onChange={onChange}
-                placeholder="Enter item retail price"
-                required
-              />
-            </Col>
-            <Col md={4}>
-              <TextInput
-                label="Quantity"
-                name="quantity"
-                type="number"
-                value={form.quantity}
-                onChange={onChange}
-                placeholder="Enter quantity"
-                required
-                disabled={isEditMode}
-              />
-            </Col>
-          </Row>
-
-          {/* 🔹 Extra Info */}
-          <Row>
-            <Col md={6}>
-              <TextInput
-                label="Variant"
-                name="variant"
-                value={form.variant}
-                onChange={onChange}
-                placeholder="Enter variant (optional)"
-              />
-            </Col>
-            <Col md={6}>
-              <TextInput
-                label="Supplier"
-                name="supplier"
-                value={form.supplier}
-                onChange={onChange}
-                placeholder="Enter supplier (optional)"
-              />
-            </Col>
-          </Row>
+          <Section title="Pricing & stock">
+            <Row className="g-3">
+              <Col sm={6} md={3}>
+                <TextInput label="Cost price (₱)" name="price" type="number" min="0" value={form.price} onChange={onChange} required />
+              </Col>
+              <Col sm={6} md={3}>
+                <TextInput
+                  label="Retail price (₱)"
+                  name="retailPrice"
+                  type="number"
+                  min="0"
+                  value={form.retailPrice}
+                  onChange={onChange}
+                  required
+                />
+              </Col>
+              <Col sm={6} md={3}>
+                <TextInput
+                  label={isEditMode ? "Quantity (use + Stock)" : "Starting quantity"}
+                  name="quantity"
+                  type="number"
+                  min="0"
+                  value={form.quantity}
+                  onChange={onChange}
+                  required
+                  disabled={isEditMode}
+                />
+              </Col>
+              <Col sm={6} md={3}>
+                <SelectInput label="Unit" name="unit" value={form.unit} onChange={onChange} options={unitOptions} required />
+              </Col>
+            </Row>
+          </Section>
         </Modal.Body>
 
         <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            <i className="fas fa-times-circle mr-1"></i> Cancel
+          <Button variant="outline-secondary" onClick={onClose} disabled={saving}>
+            Cancel
           </Button>
-          <Button type="submit" variant={isEditMode ? "warning" : "success"}>
-            <i className="fas fa-save mr-2"></i>
-            {isEditMode ? "Update" : "Save"}
+          <Button type="submit" disabled={saving}>
+            {saving && <Spinner size="sm" className="me-2" aria-hidden="true" />}
+            {isEditMode ? "Save changes" : "Save item"}
           </Button>
         </Modal.Footer>
       </Form>

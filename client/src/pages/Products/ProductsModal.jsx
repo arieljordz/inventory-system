@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Button, Form, Row, Col } from "react-bootstrap";
+import { Modal, Button, Form, Row, Col, Spinner } from "react-bootstrap";
+import { LuImage, LuUpload } from "react-icons/lu";
 import { toast } from "react-toastify";
 import { UnitTypeEnum, ShopNameEnum } from "../../enums/enums";
 import { TextInput, TextArea, SelectInput } from "../../components/FormInputs";
@@ -36,36 +37,23 @@ const ImagePicker = ({ name, value, onChange }) => {
   };
 
   return (
-    <Form.Group controlId={name} className="mb-2">
-      <Form.Label>Product Image</Form.Label>
-      <div className="d-flex align-items-center">
-        <div
-          className="border rounded d-flex align-items-center justify-content-center bg-light mr-3"
-          style={{ width: 96, height: 96, overflow: "hidden", flexShrink: 0 }}
-        >
-          {previewUrl ? (
-            <img
-              src={previewUrl}
-              alt="Product preview"
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-            />
-          ) : (
-            <i className="fas fa-image fa-2x text-muted"></i>
-          )}
-        </div>
-        <div>
-          <Button
-            variant="outline-primary"
-            size="sm"
-            onClick={() => inputRef.current?.click()}
-          >
-            <i className="fas fa-upload mr-1"></i>
-            {previewUrl ? "Change image" : "Choose image"}
-          </Button>
-          <div className="small text-muted mt-1">
-            {isNewFile ? value.name : "JPG, PNG, or GIF"}
-          </div>
-        </div>
+    <div className="d-flex align-items-center gap-3">
+      <div
+        className="border rounded d-flex align-items-center justify-content-center bg-body-tertiary flex-shrink-0"
+        style={{ width: 88, height: 88, overflow: "hidden" }}
+      >
+        {previewUrl ? (
+          <img src={previewUrl} alt="Product preview" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        ) : (
+          <LuImage className="fs-3 text-body-secondary" aria-hidden="true" />
+        )}
+      </div>
+      <div>
+        <Button variant="outline-primary" size="sm" onClick={() => inputRef.current?.click()}>
+          <LuUpload className="me-1" aria-hidden="true" />
+          {previewUrl ? "Change image" : "Choose image"}
+        </Button>
+        <div className="small text-body-secondary mt-1">{isNewFile ? value.name : "JPG, PNG, or GIF"}</div>
       </div>
       <Form.Control
         ref={inputRef}
@@ -74,157 +62,101 @@ const ImagePicker = ({ name, value, onChange }) => {
         accept={ACCEPTED_IMAGE_TYPES.join(",")}
         onChange={handleFileChange}
         className="d-none"
+        aria-label="Product image"
       />
-    </Form.Group>
+    </div>
   );
 };
 
-const ProductModal = ({
-  isOpen,
-  onClose,
-  form,
-  setForm,
-  onChange,
-  onSubmit,
-  isEditMode,
-}) => {
+const Section = ({ title, children }) => (
+  <section className="mb-4">
+    <h3 className="form-section-title">{title}</h3>
+    {children}
+  </section>
+);
+
+const ProductModal = ({ isOpen, onClose, form, setForm, onChange, onSubmit, isEditMode, saving }) => {
   const unitOptions = useMemo(
-    () =>
-      Object.entries(UnitTypeEnum).map(([key, value]) => ({
-        label: value,
-        value: key,
-      })),
+    () => Object.entries(UnitTypeEnum).map(([key, value]) => ({ label: value, value: key })),
     []
   );
-
-  const shopOptions = useMemo(
-    () =>
-      Object.entries(ShopNameEnum).map(([key, value]) => ({
-        label: value,
-        value: value,
-      })),
-    []
-  );
-
-  const headerClass = isEditMode
-    ? "bg-warning text-dark"
-    : "bg-success text-white";
-  const modalTitle = isEditMode ? "Edit Product" : "Add Product";
+  const shopOptions = useMemo(() => Object.values(ShopNameEnum).map((v) => ({ label: v, value: v })), []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    console.log("Submitting form with components:", form.components);
     onSubmit();
   };
 
   return (
-    <Modal show={isOpen} onHide={onClose} backdrop="static" size="xl">
-      <Form onSubmit={handleSubmit} encType="multipart/form-data">
-        <Modal.Header closeButton className={headerClass}>
-          <Modal.Title>{modalTitle}</Modal.Title>
+    <Modal show={isOpen} onHide={saving ? undefined : onClose} backdrop="static" size="xl" fullscreen="md-down" scrollable>
+      <Form onSubmit={handleSubmit} encType="multipart/form-data" className="d-flex flex-column h-100 overflow-hidden">
+        <Modal.Header closeButton={!saving}>
+          <Modal.Title as="h2" className="fs-5">
+            {isEditMode ? "Edit product" : "Add product"}
+          </Modal.Title>
         </Modal.Header>
 
         <Modal.Body>
-          <Row>
-            <Col md={6}>
-              <TextArea
-                label="Product Name"
-                name="name"
-                value={form.name}
-                onChange={onChange}
-                placeholder="Enter product name"
-                required
-              />
-            </Col>
-            <Col md={6}>
-              <TextArea
-                label="Product Description"
-                name="description"
-                value={form.description}
-                onChange={onChange}
-                placeholder="Enter product description"
-              />
-            </Col>
-          </Row>
-          <Row>
-            <Col md={4}>
-              <SelectInput
-                label="Shop Name"
-                name="shopName"
-                value={form.shopName}
-                onChange={onChange}
-                options={shopOptions}
-                required
-              />
-            </Col>
-            <Col md={8}>
-              <TextInput
-                label="Variant"
-                name="variant"
-                value={form.variant}
-                onChange={onChange}
-                placeholder="Enter variant (optional)"
-              />
-            </Col>
-          </Row>
-          <Row>
-            <Col md={4}>
-              <TextInput
-                label="Price"
-                name="price"
-                value={form.price}
-                onChange={onChange}
-                placeholder="Enter product price"
-                required
-                type="number"
-              />
-            </Col>
-            <Col md={4}>
-              <TextInput
-                label="Quantity"
-                name="quantity"
-                value={form.quantity}
-                onChange={onChange}
-                placeholder="Enter quantity"
-                required
-                type="number"
-                disabled={isEditMode}
-              />
-            </Col>
-            <Col md={4}>
-              <SelectInput
-                label="Unit"
-                name="unit"
-                value={form.unit}
-                onChange={onChange}
-                options={unitOptions}
-                required
-              />
-            </Col>
-          </Row>
-          <Row>
-            <Col md={12}>
-              <ImagePicker name="image" value={form.image} onChange={onChange} />
-            </Col>
-          </Row>
+          <Section title="Basic info">
+            <Row className="g-3">
+              <Col md={6}>
+                <TextArea label="Product name" name="name" value={form.name} onChange={onChange} required rows={2} />
+              </Col>
+              <Col md={6}>
+                <TextArea label="Description" name="description" value={form.description} onChange={onChange} rows={2} />
+              </Col>
+              <Col sm={6} md={4}>
+                <SelectInput label="Shop" name="shopName" value={form.shopName} onChange={onChange} options={shopOptions} required />
+              </Col>
+              <Col sm={6} md={8}>
+                <TextInput label="Variant" name="variant" value={form.variant} onChange={onChange} placeholder="Optional, e.g. White" />
+              </Col>
+            </Row>
+          </Section>
 
-          {/* Bundle Selector → directly syncs form.components */}
-          <BundleSelector
-            isEditMode={isEditMode}
-            components={form.components}
-            setComponents={(comps) =>
-              setForm((prev) => ({ ...prev, components: comps }))
-            }
-          />
+          <Section title="Pricing & stock">
+            <Row className="g-3">
+              <Col sm={4}>
+                <TextInput label="Price (₱)" name="price" value={form.price} onChange={onChange} required type="number" min="0" />
+              </Col>
+              <Col sm={4}>
+                <TextInput
+                  label={isEditMode ? "Quantity (use + Stock to change)" : "Starting quantity"}
+                  name="quantity"
+                  value={form.quantity}
+                  onChange={onChange}
+                  required
+                  type="number"
+                  min="0"
+                  disabled={isEditMode}
+                />
+              </Col>
+              <Col sm={4}>
+                <SelectInput label="Unit" name="unit" value={form.unit} onChange={onChange} options={unitOptions} required />
+              </Col>
+            </Row>
+          </Section>
+
+          <Section title="Image">
+            <ImagePicker name="image" value={form.image} onChange={onChange} />
+          </Section>
+
+          <Section title="Bundle components">
+            <BundleSelector
+              isEditMode={isEditMode}
+              components={form.components}
+              setComponents={(comps) => setForm((prev) => ({ ...prev, components: comps }))}
+            />
+          </Section>
         </Modal.Body>
 
         <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            <i className="fas fa-times-circle mr-1"></i> Cancel
+          <Button variant="outline-secondary" onClick={onClose} disabled={saving}>
+            Cancel
           </Button>
-          <Button type="submit" variant={isEditMode ? "warning" : "success"}>
-            <i className="fas fa-save mr-2"></i>
-            {isEditMode ? "Update" : "Save"}
+          <Button type="submit" disabled={saving}>
+            {saving && <Spinner size="sm" className="me-2" aria-hidden="true" />}
+            {isEditMode ? "Save changes" : "Save product"}
           </Button>
         </Modal.Footer>
       </Form>

@@ -32,8 +32,49 @@ const EMPTY_PAGE = {
   ordersByMonth: [],
 };
 
+const day = "2026-12-02T08:00:00.000Z";
+const mk = (i, name, variant, quantity, price, extra = {}) => ({
+  _id: String(i).padStart(24, "0"),
+  name,
+  variant,
+  quantity,
+  price,
+  sku: "SKU-" + (1000 + i),
+  shopName: i % 2 ? "S-LHANZSHOP" : "T-SHOP",
+  unit: "pcs",
+  status: quantity === 0 ? "Out of Stock" : "Available",
+  createdAt: day,
+  components: [],
+  ...extra,
+});
+const PRODUCTS = [
+  mk(1, "Ceramic Mug 12oz", "White", 142, 249),
+  mk(2, "Ceramic Mug 12oz", "Black", 9, 249),
+  mk(3, "Canvas Tote Bag with a very long product name that needs to wrap onto two lines", "Natural", 64, 399),
+  mk(4, "Desk Planner 2027", "A5", 0, 520),
+  mk(5, "Gift Set Mug + Tote", "", 18, 599),
+];
+const ITEMS = PRODUCTS.map((p) => ({ ...p, sku: p.sku.replace("SKU", "ITM"), retailPrice: p.price + 50, supplier: "Local" }));
+
 // [method, url substring, body] — first match wins
+const MONTHS = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const plat = (f, base) => MONTHS.map((month, i) => ({
+  month,
+  platforms: ["Shopee", "Tiktok", "Lazada"].map((platform, j) => ({ platform, [f]: Math.round(base * (1 + i * 0.12) * (1 - j * 0.3)) })),
+}));
+const CHARTS = {
+  revenueByMonth: MONTHS.map((month, i) => ({ month, revenue: 42000 + i * 6100 + (i % 2) * 3000 })),
+  ordersByMonth: plat("orders", 120),
+  revenueByPlatform: plat("revenue", 24000),
+  profitByPlatform: plat("profit", 6000),
+};
+
 const ROUTES = [
+  ["GET", "/api/dashboard/charts", () => CHARTS],
+  ["GET", "/api/products/stats", () => ({ availableProductCount: 248, totalAvailableQuantity: 12430, totalInToday: 86, totalOutToday: 64 })],
+  ["GET", "/api/products", () => ({ products: PRODUCTS, totalProducts: 48, totalPages: 5, currentPage: 1 })],
+  ["GET", "/api/items/stats", () => ({ availableItemCount: 120, totalAvailableQuantity: 5400, totalInToday: 12, totalOutToday: 30 })],
+  ["GET", "/api/items", () => ({ items: ITEMS, totalItems: 25, totalPages: 3, currentPage: 1 })],
   ["GET", "/api/auth/me", () => ADMIN],
   ["POST", "/api/auth/logout", () => ({ message: "Logged out" })],
   ["GET", "/api/dashboard/stats", () => ({ productsNeedsRestock: 3, productsOutOfStock: 1, itemsNeedsRestock: 5, itemsOutOfStock: 0 })],

@@ -1,5 +1,6 @@
 // src/hooks/useItemsData.js
 import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   getAllItems,
@@ -9,36 +10,41 @@ import {
   restockItem,
   getInventoryStats,
 } from "../services/itemService";
-
 import { useDebounce } from "./useDebounce";
-import { useSpinner } from "../context/SpinnerContext";
-import { verifyAction, confirmAction } from "./useVerification";
+
+const EMPTY_STATS = {
+  availableItemCount: 0,
+  totalAvailableQuantity: 0,
+  totalInToday: 0,
+  totalOutToday: 0,
+};
 
 export const useItemsData = (initialPagination) => {
+  // ?search= lets the global search open this page pre-filtered
+  const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [totalItems, setTotalItems] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [pagination, setPagination] = useState(initialPagination);
-  const [stats, setStats] = useState({
-    availableItemCount: 0,
-    totalAvailableQuantity: 0,
-    totalInToday: 0,
-    totalOutToday: 0,
-  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [pagination, setPagination] = useState(() => ({
+    ...initialPagination,
+    searchTerm: searchParams.get("search") || initialPagination.searchTerm || "",
+  }));
+  const [stats, setStats] = useState(EMPTY_STATS);
 
-  const debouncedSearch = useDebounce(pagination.searchTerm, 1000);
-  const { showSpinner, hideSpinner } = useSpinner();
+  // Follow later global-search jumps while this page stays open
+  const urlSearch = searchParams.get("search");
+  useEffect(() => {
+    if (urlSearch !== null) setPagination((prev) => ({ ...prev, searchTerm: urlSearch, currentPage: 1 }));
+  }, [urlSearch]);
+
+  const debouncedSearch = useDebounce(pagination.searchTerm, 400);
+  const { currentPage, itemsPerPage } = pagination;
 
   const fetchItems = useCallback(async () => {
     setLoading(true);
     try {
-      const { currentPage, itemsPerPage } = pagination;
-      const res = await getAllItems({
-        page: currentPage,
-        limit: itemsPerPage,
-        search: debouncedSearch,
-      });
-
+      const res = await getAllItems({ page: currentPage, limit: itemsPerPage, search: debouncedSearch });
       const { items, totalItems } = res.data;
       setItems(items);
       setTotalItems(totalItems);
@@ -54,7 +60,7 @@ export const useItemsData = (initialPagination) => {
     } finally {
       setLoading(false);
     }
-  }, [pagination, debouncedSearch]);
+  }, [currentPage, itemsPerPage, debouncedSearch]);
 
   useEffect(() => {
     fetchItems();
@@ -70,12 +76,7 @@ export const useItemsData = (initialPagination) => {
       setStats(res.data);
     } catch (error) {
       console.error("Fetch error:", error);
-      setStats({
-        availableItemCount: 0,
-        totalAvailableQuantity: 0,
-        totalInToday: 0,
-        totalOutToday: 0,
-      });
+      setStats(EMPTY_STATS);
     }
   }, []);
 
@@ -84,80 +85,57 @@ export const useItemsData = (initialPagination) => {
   }, [fetchItemStats]);
 
   const saveItem = async (form, isEditMode, onClose) => {
-    showSpinner();
+    setSaving(true);
     try {
-      console.log("form:", form);
       const formData = new FormData();
       Object.entries(form).forEach(([key, value]) => {
-        if (value !== null && value !== undefined && value !== "")
-          formData.append(key, value);
+        if (value !== null && value !== undefined && value !== "") formData.append(key, value);
       });
-
-      console.log("formData:", formData);
 
       if (isEditMode) {
         await updateItem(form._id, formData);
-        toast.success("Item updated successfully!");
+        toast.success("Item updated");
       } else {
         await createItem(formData);
-        toast.success("Item created successfully!");
+        toast.success("Item created");
       }
 
       onClose?.();
-      await fetchItems();
+      fetchItems();
+      fetchItemStats();
     } catch (error) {
       console.error("Save error:", error);
-      toast.error(
-        isEditMode
-          ? error.response?.data?.message || "Failed to update item"
-          : error.response?.data?.message || "Failed to create item"
-      );
+      toast.error(error.response?.data?.message || (isEditMode ? "Failed to update item" : "Failed to create item"));
     } finally {
-      hideSpinner();
+      setSaving(false);
     }
   };
 
-  const removeItem = async (itemId) => {
-    // Step 1: Verification
-    const isVerified = await verifyAction();
-    if (!isVerified) return;
-
-    // Step 2: Confirmation
-    const isConfirmed = await confirmAction({
-      title: "Are you sure?",
-      text: "This will permanently delete the item.",
-      confirmText: "Yes, delete it!",
-      confirmColor: "#d33",
-    });
-    if (!isConfirmed) return;
-
-    // Step 3: Delete
+  // `confirmDelete(name)` comes from useConfirmDelete
+  const removeItem = async (item, confirmDelete) => {
+    if (!(await confirmDelete(`"${item.name}"`))) return;
     try {
-      await deleteItem(itemId);
-      toast.success("Item deleted successfully!");
-      await fetchItems();
+      await deleteItem(item._id);
+      toast.success("Item deleted");
+      fetchItems();
+      fetchItemStats();
     } catch (error) {
       console.error("Delete error:", error);
-      toast.error("Failed to delete item");
+      toast.error(error.response?.data?.message || "Failed to delete item");
     }
   };
 
-  const restock = async (restockForm, onClose) => {
-    showSpinner();
+  // Rejects on failure so the restock popover stays open
+  const restock = async (item, quantity, remarks) => {
     try {
-      await restockItem(restockForm._id, {
-        quantity: parseInt(restockForm.quantity, 10),
-        remarks: restockForm.remarks || "Restock",
-      });
-
-      toast.success("Item restocked successfully!");
-      onClose?.();
-      await fetchItems();
+      await restockItem(item._id, { quantity, remarks: remarks || "Restock" });
+      toast.success(`Added ${quantity} to ${item.name}`);
+      fetchItems();
+      fetchItemStats();
     } catch (error) {
       console.error("Restock error:", error);
-      toast.error("Failed to restock item");
-    } finally {
-      hideSpinner();
+      toast.error(error.response?.data?.message || "Failed to restock item");
+      throw error;
     }
   };
 
@@ -165,6 +143,7 @@ export const useItemsData = (initialPagination) => {
     items,
     totalItems,
     loading,
+    saving,
     pagination,
     setPagination,
     fetchItems,

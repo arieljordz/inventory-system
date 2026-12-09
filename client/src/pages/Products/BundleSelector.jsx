@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { Button, FormControl, InputGroup, Row, Col } from "react-bootstrap";
+import { LuX } from "react-icons/lu";
 import { getAllItems } from "../../services/itemService";
 import { useDebounce } from "../../hooks/useDebounce";
 import AvailableItemsTable from "./AvailableItemsTable";
@@ -72,19 +73,20 @@ const BundleSelector = ({ components, setComponents }) => {
   };
 
   return (
-    <div className="mt-2">
-      <h6>Bundle Components</h6>
+    <div>
+      <p className="small text-body-secondary">Pick the items this product is made of and how many of each go into one unit.</p>
 
       {/* Search input */}
       <InputGroup className="mb-3">
         <FormControl
-          placeholder="Search items..."
+          placeholder="Search items to add…"
+          aria-label="Search items to add"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         {search && (
-          <Button variant="outline-secondary" onClick={() => setSearch("")}>
-            ✕
+          <Button variant="outline-secondary" aria-label="Clear search" onClick={() => setSearch("")}>
+            <LuX aria-hidden="true" />
           </Button>
         )}
       </InputGroup>

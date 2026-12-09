@@ -1,121 +1,88 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { useChartsData } from "../../hooks/useChartsData";
+import { useTheme } from "../../context/ThemeContext";
 import ChartCard from "./ChartCard";
 
+const PLATFORM_ORDER = ["Shopee", "Tiktok", "Lazada"];
+// Neutral palette (indigo / teal / amber) rather than the platforms' brand colours
+const PALETTE = {
+  light: ["#5b4fd1", "#0d9488", "#d97706"],
+  dark: ["#8b82f0", "#2dd4bf", "#fbbf24"],
+};
+
+const peso = (v) => `₱${Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+const normalize = (s) => (s ? s.trim().toLowerCase() : "");
+
+// One bar series per platform, values pulled from each month's `platforms` list
+const byPlatform = (rows, field, colors) =>
+  PLATFORM_ORDER.map((platform, i) => ({
+    label: platform,
+    data: rows.map((m) => m.platforms?.find((p) => normalize(p.platform) === normalize(platform))?.[field] ?? 0),
+    backgroundColor: colors[i],
+    borderRadius: 4,
+    maxBarThickness: 28,
+  }));
+
 function DashboardCharts() {
-  const { revenueByMonth, ordersByMonth, revenueByPlatform, profitByPlatform } =
-    useChartsData();
+  const { loading, revenueByMonth, ordersByMonth, revenueByPlatform, profitByPlatform } = useChartsData();
+  const { darkMode } = useTheme();
+  const colors = PALETTE[darkMode ? "dark" : "light"];
 
-  // ✅ Fixed platform order (normalized)
-  const PLATFORM_ORDER = ["Shopee", "Tiktok", "Lazada"];
-  const colors = ["#36a2eb", "#ff6384", "#ffcd56"];
-
-  // ✅ Helper to normalize platform names
-  const normalize = (str) =>
-    str ? str.trim().toLowerCase() : "";
-
-  const matchPlatform = (entry, platform) =>
-    normalize(entry.platform) === normalize(platform);
-
-  // 📈 Revenue Line Chart
-  const revenueChart = {
-    type: "line",
-    title: "Revenue Trend",
-    icon: "fa-chart-line",
-    labels: revenueByMonth?.map((d) => d.month) || [],
-    datasets: [
+  const charts = useMemo(
+    () => [
       {
-        label: "Revenue",
-        data: revenueByMonth?.map((d) => d.revenue) || [],
-        backgroundColor: "rgba(60,141,188,0.2)",
-        borderColor: "rgba(60,141,188,1)",
-        borderWidth: 2,
-        fill: true,
-        tension: 0.3,
+        key: "revenue",
+        title: "Revenue trend",
+        type: "line",
+        valueFormat: peso,
+        labels: revenueByMonth.map((d) => d.month),
+        datasets: [
+          {
+            label: "Revenue",
+            data: revenueByMonth.map((d) => d.revenue),
+            borderColor: colors[0],
+            backgroundColor: `${colors[0]}22`,
+            pointBackgroundColor: colors[0],
+            borderWidth: 2,
+            fill: true,
+            tension: 0.3,
+          },
+        ],
+      },
+      {
+        key: "orders",
+        title: "Orders by platform",
+        type: "bar",
+        labels: ordersByMonth.map((d) => d.month),
+        datasets: byPlatform(ordersByMonth, "orders", colors),
+      },
+      {
+        key: "revenueByPlatform",
+        title: "Revenue by platform",
+        type: "bar",
+        valueFormat: peso,
+        labels: revenueByPlatform.map((d) => d.month),
+        datasets: byPlatform(revenueByPlatform, "revenue", colors),
+      },
+      {
+        key: "profit",
+        title: "Profit by platform",
+        type: "bar",
+        valueFormat: peso,
+        labels: profitByPlatform.map((d) => d.month),
+        datasets: byPlatform(profitByPlatform, "profit", colors),
       },
     ],
-  };
-
-  // 📊 Orders Bar Chart (multi-dataset grouped by platform)
-  const ordersByPlatformChart = {
-    type: "bar",
-    title: "Orders by Platform",
-    icon: "fa-chart-bar",
-    labels: ordersByMonth?.map((d) => d.month) || [],
-    datasets:
-      PLATFORM_ORDER.map((platform, idx) => ({
-        label: platform,
-        data:
-          ordersByMonth?.map((m) => {
-            const entry = m.platforms.find((p) =>
-              matchPlatform(p, platform)
-            );
-            return entry ? entry.orders : 0;
-          }) || [],
-        backgroundColor: colors[idx % colors.length],
-      })) || [],
-    options: { scales: { y: { beginAtZero: true } } },
-  };
-
-  // 📊 Revenue Bar Chart (multi-dataset grouped by platform)
-  const revenueByPlatformChart = {
-    type: "bar",
-    title: "Revenue by Platform",
-    icon: "fa-chart-bar",
-    labels: revenueByPlatform?.map((d) => d.month) || [],
-    datasets:
-      PLATFORM_ORDER.map((platform, idx) => ({
-        label: platform,
-        data:
-          revenueByPlatform?.map((m) => {
-            const entry = m.platforms.find((p) =>
-              matchPlatform(p, platform)
-            );
-            return entry ? entry.revenue : 0;
-          }) || [],
-        backgroundColor: colors[idx % colors.length],
-      })) || [],
-    options: { scales: { y: { beginAtZero: true } } },
-  };
-
-  // 💰 Profit Bar Chart (multi-dataset grouped by platform)
-  const profitByPlatformChart = {
-    type: "bar",
-    title: "Profit by Platform",
-    icon: "fa-chart-bar",
-    labels: profitByPlatform?.map((d) => d.month) || [],
-    datasets:
-      PLATFORM_ORDER.map((platform, idx) => ({
-        label: platform,
-        data:
-          profitByPlatform?.map((m) => {
-            const entry = m.platforms.find((p) =>
-              matchPlatform(p, platform)
-            );
-            return entry ? entry.profit : 0;
-          }) || [],
-        backgroundColor: colors[idx % colors.length],
-      })) || [],
-    options: { scales: { y: { beginAtZero: true } } },
-  };
+    [revenueByMonth, ordersByMonth, revenueByPlatform, profitByPlatform, colors]
+  );
 
   return (
-    <div className="row">
-      <div className="col-12 col-lg-6 mb-4">
-        <ChartCard {...revenueChart} />
-      </div>
-
-      <div className="col-12 col-lg-6 mb-4">
-        <ChartCard {...ordersByPlatformChart} />
-      </div>
-
-      <div className="col-12 col-lg-6 mb-4">
-        <ChartCard {...revenueByPlatformChart} />
-      </div>
-
-      <div className="col-12 col-lg-6 mb-4">
-        <ChartCard {...profitByPlatformChart} />
-      </div>
+    <div className="row g-3">
+      {charts.map(({ key, ...chart }) => (
+        <div className="col-12 col-xl-6" key={key}>
+          <ChartCard {...chart} loading={loading} />
+        </div>
+      ))}
     </div>
   );
 }

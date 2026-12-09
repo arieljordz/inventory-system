@@ -86,3 +86,53 @@ test("menu button opens the navigation drawer below desktop width", async ({ pag
   await expect(page).toHaveURL(/\/walk-ins$/);
   await expect(drawer).toBeHidden();
 });
+
+test.describe("inventory flows", () => {
+  test("restock a product from its row", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/products");
+    await page.getByRole("button", { name: "Add stock to Ceramic Mug 12oz (White)" }).filter({ visible: true }).click();
+    await page.getByLabel("Quantity to add").fill("5");
+    const req = page.waitForRequest((r) => r.url().includes("/api/products/") && r.method() !== "GET");
+    await page.getByRole("button", { name: "Add stock", exact: true }).click();
+    expect((await req).postDataJSON()).toMatchObject({ quantity: 5 });
+    await expect(page.getByLabel("Quantity to add")).toBeHidden();
+  });
+
+  test("delete asks for the verification code in one dialog", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/items");
+    await page.getByRole("button", { name: "More actions for Desk Planner 2027 (A5)" }).filter({ visible: true }).click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Delete");
+    await dialog.getByLabel("Verification code").fill("0000");
+    await dialog.getByRole("button", { name: "Delete" }).click();
+    await expect(dialog.getByText("That code is not correct.")).toBeVisible();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+  });
+
+  test("global search jumps to a filtered list", async ({ page }, info) => {
+    await mockApi(page);
+    await page.goto("/dashboard");
+    if (info.project.name === "phone") await page.getByRole("button", { name: "Search products and items" }).click();
+    await page.getByRole("combobox", { name: "Search products and items" }).fill("mug");
+    await page.getByRole("option").filter({ hasText: "Desk Planner 2027" }).first().click();
+    await expect(page).toHaveURL(/\/products\?search=Desk/);
+    await expect(page.getByRole("searchbox", { name: "Search by name or SKU" })).toHaveValue("Desk Planner 2027");
+  });
+
+  test("product form opens full screen on phones", async ({ page }, info) => {
+    await mockApi(page);
+    await page.goto("/products");
+    await page.getByRole("button", { name: "Add product" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Pricing & stock")).toBeVisible();
+    if (info.project.name === "phone") {
+      const box = await dialog.locator(".modal-content").boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(page.viewportSize().width - 1);
+    }
+    await expect(dialog.getByRole("button", { name: "Save product" })).toBeInViewport();
+  });
+});

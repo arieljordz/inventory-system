@@ -1,217 +1,100 @@
-import React, { useState } from "react";
-import {
-  computeTotalPrice,
-  formatAmount,
-  formatDate,
-  truncateText,
-} from "../../utils/commonUtils";
+import React from "react";
+import { LuPencil, LuTrash2 } from "react-icons/lu";
+import { computeTotalPrice, formatAmount, formatDate } from "../../utils/commonUtils";
 import StatusBadge from "../../components/StatusBadge";
 import QuantityBadge from "../../components/QuantityBadge";
 import CopyToClipboardButton from "../../components/CopyToClipboardButton";
+import DataTable from "../../components/ui/DataTable";
+import RestockPopover from "../../components/ui/RestockPopover";
+import RowMenu from "../../components/ui/RowMenu";
 
-const ItemInventoryTable = ({
-  items = [],
-  onEdit,
-  onDelete,
-  onRestock,
-  loading = false,
-}) => {
-  // console.log("Rendering ItemInventoryTable with items:", items);
-  const handleEdit = (item) => {
-    if (loading) return;
-    onEdit?.(item);
-  };
+const itemLabel = (i) => (i.variant ? `${i.name} (${i.variant})` : i.name);
 
-  const handleDelete = (itemId) => {
-    if (loading) return;
-    onDelete?.(itemId);
-  };
-
-  const handleRestock = (item) => {
-    if (loading) return;
-    onRestock?.(item);
-  };
-
-  const renderActionButtons = (item) => (
-    <div className="btn-group" role="group">
-      <button
-        className="btn btn-sm btn-info"
-        title="Restock Item"
-        onClick={() => handleRestock(item)}
-        disabled={loading}
-      >
-        <i className="fas fa-plus"></i>
-      </button>
-      <button
-        className="btn btn-sm btn-warning"
-        title="Edit Item"
-        onClick={() => handleEdit(item)}
-        disabled={loading}
-      >
-        <i className="fas fa-edit"></i>
-      </button>
-      <button
-        className="btn btn-sm btn-danger"
-        title="Delete Item"
-        onClick={() => handleDelete(item._id)}
-        disabled={loading}
-      >
-        <i className="fas fa-trash-alt"></i>
-      </button>
-    </div>
-  );
-
-  const renderTableRows = () => {
-    if (loading) {
-      return (
-        <tr>
-          <td colSpan="11" className="text-center py-4">
-            <div className="d-flex justify-content-center align-items-center">
-              <div className="spinner-border text-primary mr-2" role="status">
-                <span className="sr-only">Loading...</span>
-              </div>
-              <span className="text-muted">Loading items...</span>
-            </div>
-          </td>
-        </tr>
-      );
-    }
-
-    if (!items || items.length === 0) {
-      return (
-        <tr>
-          <td colSpan="11" className="text-center py-4">
-            <div className="text-muted">
-              <i className="fas fa-box-open fa-2x mb-2 d-block"></i>
-              No items found
-            </div>
-          </td>
-        </tr>
-      );
-    }
-
-    return items.map((item, index) => (
-      <tr key={item._id} className={loading ? "table-secondary" : ""}>
-        <td className="text-center align-middle">{index + 1}</td>
-        <td className="text-center align-middle">
-          <code className="px-2 py-1 rounded">
-            {item.sku.toUpperCase() || "N/A"}
-          </code>
-        </td>
-        <td className="align-middle">
-          <div className="d-flex align-items-center">
-            {item.image && (
-              <img
-                src={item.image}
-                alt={item.name}
-                className="rounded mr-2"
-                style={{ width: "32px", height: "32px", objectFit: "cover" }}
-                onError={(e) => {
-                  e.target.style.display = "none";
-                }}
-              />
-            )}
-            <div className="d-flex align-items-center">
-              <div className="font-weight-medium" title={item.name}>
-                <code className="px-2 py-1 rounded">
-                  {truncateText(item.name, 60)}{" "}
-                  {item.variant && `(${item.variant})`}
-                </code>
-              </div>
-              <CopyToClipboardButton text={item.name} />
-            </div>
-          </div>
-        </td>
-        <td className="text-center align-middle">
-          {item.variant ? (
-            <span className="badge badge-secondary">{item.variant}</span>
-          ) : (
-            <span className="text-muted">-</span>
-          )}
-        </td>
-        <td className="text-center align-middle">
-          <QuantityBadge quantity={item.quantity} unit={item.unit} />
-        </td>
-        <td className="text-right align-middle">
-          <span className="font-weight-bold">{formatAmount(item.price)}</span>
-        </td>
-        <td className="text-right align-middle">
-          <span className="font-weight-bold">
-            {formatAmount(item.retailPrice)}
+const COLUMNS = [
+  {
+    key: "name",
+    header: "Item",
+    card: "title",
+    render: (i) => (
+      <div className="min-w-0">
+        <div className="d-flex align-items-start gap-1">
+          <span className="fw-semibold text-truncate-2" title={i.name}>
+            {i.name}
           </span>
-        </td>
-        <td className="text-right align-middle">
-          <span className="font-weight-bold">
-            {formatAmount(computeTotalPrice(item.quantity, item.price))}
-          </span>
-        </td>
-        <td className="text-center align-middle">
-          <StatusBadge status={item.status} />
-        </td>
-        <td className="text-center align-middle">
-          <small className="text-muted">{formatDate(item.createdAt)}</small>
-        </td>
-        <td className="text-center align-middle">
-          {renderActionButtons(item)}
-        </td>
-      </tr>
-    ));
-  };
-
-  return (
-    <div className="card">
-      <div className="card-header">
-        <h3 className="card-title mb-0">
-          <i className="fas fa-boxes mr-2"></i>
-          Items
-        </h3>
-      </div>
-      <div className="card-body p-0">
-        <div className="table-responsive">
-          <table className="table table-hover table-striped mb-0">
-            <thead className="thead-light">
-              <tr>
-                <th className="text-center" style={{ width: "50px" }}>
-                  #
-                </th>
-                <th className="text-center" style={{ width: "200px" }}>
-                  SKU
-                </th>
-                <th className="text-left" style={{ width: "200px" }}>
-                  Item Name
-                </th>
-                <th className="text-center" style={{ width: "100px" }}>
-                  Variant
-                </th>
-                <th className="text-center" style={{ width: "100px" }}>
-                  Stock
-                </th>
-                <th className="text-right" style={{ width: "100px" }}>
-                  Original Price
-                </th>
-                <th className="text-right" style={{ width: "100px" }}>
-                  Retail Price
-                </th>
-                <th className="text-right" style={{ width: "100px" }}>
-                  Total Price
-                </th>
-                <th className="text-center" style={{ width: "100px" }}>
-                  Status
-                </th>
-                <th className="text-center" style={{ width: "120px" }}>
-                  Added
-                </th>
-                <th className="text-center" style={{ width: "150px" }}>
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>{renderTableRows()}</tbody>
-          </table>
+          <CopyToClipboardButton text={i.name} tooltip="Copy item name" className="d-none d-md-inline" />
+        </div>
+        <div className="small text-body-secondary d-none d-md-block">
+          <span className="font-monospace">{i.sku?.toUpperCase() || "—"}</span>
+          <span className="d-xl-none">{i.variant ? ` · ${i.variant}` : ""}</span>
         </div>
       </div>
-    </div>
-  );
-};
+    ),
+  },
+  {
+    key: "meta",
+    header: "Details",
+    table: false,
+    card: "subtitle",
+    render: (i) => [i.sku?.toUpperCase(), i.variant, i.supplier].filter(Boolean).join(" · "),
+  },
+  { key: "variant", header: "Variant", width: 120, wideOnly: true, render: (i) => i.variant || <span className="text-body-secondary">—</span> },
+  {
+    key: "quantity",
+    header: "Stock",
+    align: "end",
+    width: 110,
+    card: "field",
+    render: (i) => <QuantityBadge quantity={i.quantity} unit={i.unit} />,
+  },
+  { key: "price", header: "Cost", align: "end", width: 110, card: "field", render: (i) => <span className="tabular-nums">{formatAmount(i.price)}</span> },
+  {
+    key: "retailPrice",
+    header: "Retail",
+    align: "end",
+    width: 110,
+    card: "field",
+    render: (i) => <span className="tabular-nums">{formatAmount(i.retailPrice)}</span>,
+  },
+  {
+    key: "total",
+    header: "Stock value",
+    align: "end",
+    width: 130,
+    wideOnly: true,
+    render: (i) => <span className="tabular-nums">{formatAmount(computeTotalPrice(i.quantity, i.price))}</span>,
+  },
+  { key: "status", header: "Status", width: 130, card: "badge", render: (i) => <StatusBadge status={i.status} /> },
+  {
+    key: "createdAt",
+    header: "Added",
+    width: 120,
+    wideOnly: true,
+    render: (i) => <span className="text-body-secondary small">{formatDate(i.createdAt)}</span>,
+  },
+];
 
-export default ItemInventoryTable;
+const ItemsTable = ({ items, loading, density, onEdit, onDelete, onRestock }) => (
+  <DataTable
+    caption="Items"
+    columns={COLUMNS}
+    rows={items}
+    loading={loading}
+    density={density}
+    emptyTitle="No items found"
+    emptyHint="Try a different search, or add an item."
+    actions={(i) => (
+      <>
+        <RestockPopover itemName={itemLabel(i)} onSubmit={(qty, remarks) => onRestock(i, qty, remarks)} />
+        <RowMenu
+          label={`More actions for ${itemLabel(i)}`}
+          items={[
+            { label: "Edit", icon: LuPencil, onClick: () => onEdit(i) },
+            { label: "Delete", icon: LuTrash2, onClick: () => onDelete(i), danger: true },
+          ]}
+        />
+      </>
+    )}
+  />
+);
+
+export default ItemsTable;

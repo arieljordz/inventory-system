@@ -1,6 +1,7 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
 import { LuMenu, LuPanelLeft, LuMoon, LuSun } from "react-icons/lu";
+import GlobalSearch from "./GlobalSearch";
 import UserDropdown from "../components/UserDropdown";
 import { useTheme } from "../context/ThemeContext";
 import { pageTitle } from "./navConfig";
@@ -25,7 +26,8 @@ const Header = ({ onOpenDrawer, onToggleCollapse, collapsed }) => {
         <LuPanelLeft aria-hidden="true" />
       </button>
 
-      <div className="app-topbar-title flex-grow-1"><span className="d-md-none">{pageTitle(pathname)}</span></div>
+      <div className="app-topbar-title d-md-none">{pageTitle(pathname)}</div>
+      <GlobalSearch />
 
       <button
         type="button"

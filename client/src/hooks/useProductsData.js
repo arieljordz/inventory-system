@@ -1,14 +1,23 @@
 // src/hooks/useProductsData.js
 import { useState, useEffect, useCallback } from "react";
 import { getProducts, getInventoryStats } from "../services/productService";
+import { useSearchParams } from "react-router-dom";
 import { useDebounce } from "./useDebounce";
 
-export const useProductsData = (initialItemsPerPage = 5) => {
+export const useProductsData = (initialItemsPerPage = 10) => {
+  // ?search= lets the global search open this page pre-filtered
+  const [searchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const debouncedSearchTerm = useDebounce(searchTerm, 1000);
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get("search") || "");
+
+  // Follow later global-search jumps while this page stays open
+  const urlSearch = searchParams.get("search");
+  useEffect(() => {
+    if (urlSearch !== null) setSearchTerm(urlSearch);
+  }, [urlSearch]);
+  const debouncedSearchTerm = useDebounce(searchTerm, 400);
 
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(initialItemsPerPage);
@@ -84,6 +93,7 @@ export const useProductsData = (initialItemsPerPage = 5) => {
     setItemsPerPage,
     totalItems,
     fetchProducts,
+    fetchProductStats,
     stats,
   };
 };
