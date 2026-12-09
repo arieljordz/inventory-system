@@ -1,22 +1,22 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./index.css";
+import "./styles/main.scss";
 import App from "./App.jsx";
 import { AuthProvider } from "./context/AuthContext";
-import "bootstrap/dist/css/bootstrap.min.css";
 import { SpinnerProvider } from "./context/SpinnerContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
+import { ConfirmProvider } from "./components/ConfirmDialog.jsx";
 
-// Render your app
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <AuthProvider>
       <ThemeProvider>
         <SpinnerProvider>
-          <App />
+          <ConfirmProvider>
+            <App />
+          </ConfirmProvider>
         </SpinnerProvider>
       </ThemeProvider>
     </AuthProvider>
   </StrictMode>
 );
-

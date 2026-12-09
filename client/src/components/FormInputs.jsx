@@ -90,7 +90,7 @@ export const SelectInput = ({
 );
 
 export const InfoBox = ({ icon, label, value, color }) => (
-  <div className="col-md-3 col-sm-6 col-12">
+  <div className="col-xl-3 col-sm-6 col-12">
     <div className={`info-box bg-${color}`}>
       <span className="info-box-icon">
         <i className={`fas ${icon}`}></i>

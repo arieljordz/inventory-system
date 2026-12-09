@@ -1,27 +1,15 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { GoogleLogin } from "@react-oauth/google";
 import { Alert } from "react-bootstrap";
 import { useAuth } from "../../context/AuthContext";
 import { useSpinner } from "../../context/SpinnerContext";
 
-// ✅ Small reusable component
-const AlertMessage = ({ message, variant = "danger" }) => {
-  if (!message) return null;
-  return (
-    <div className="d-flex justify-content-center mt-3">
-      <Alert variant={variant} className="text-center w-auto px-3 py-2 mb-0">
-        {message}
-      </Alert>
-    </div>
-  );
-};
-
 const LoginPage = () => {
   const [message, setMessage] = useState("");
   const [variant, setVariant] = useState("danger");
   const navigate = useNavigate();
-  const { googleLogin } = useAuth();
+  const { user, googleLogin } = useAuth();
   const { showSpinner, hideSpinner } = useSpinner();
 
   const handleGoogleSuccess = async ({ credential }) => {
@@ -39,10 +27,8 @@ const LoginPage = () => {
 
       if (!response.success) {
         setMessage(response.message || "Login failed");
-        setVariant("danger");
+        setVariant(response.message?.includes("not verified") ? "warning" : "danger");
       } else {
-        setMessage("Login successful!");
-        setVariant("success");
         navigate(response.redirectPath);
       }
     } catch (error) {
@@ -50,44 +36,61 @@ const LoginPage = () => {
       setMessage("Something went wrong during login.");
       setVariant("danger");
     } finally {
-      hideSpinner(); // always hide spinner
+      hideSpinner();
     }
   };
 
-  return (
-    <div className="d-flex justify-content-center align-items-center vh-100 bg-light px-3">
-      <div className="card shadow-sm border-0 w-100" style={{ maxWidth: "420px" }}>
-        <div className="card-body p-4">
-          {/* Header */}
-          <div className="text-center mb-4">
-            <img
-              src="/images/is-icon.png"
-              alt="Inventory System Logo"
-              className="img-fluid mb-3"
-              style={{ maxWidth: "70px" }}
-            />
-            <h3 className="fw-bold">Inventory System</h3>
-            <p className="text-muted mb-0">Sign in with your Google account</p>
-          </div>
+  // Already signed in: skip the login screen
+  if (user?.isVerified) return <Navigate to="/dashboard" replace />;
 
-          {/* Google Login Button */}
-          <div className="d-flex justify-content-center mb-3">
+  return (
+    <div className="login-page">
+      <aside className="login-brand d-none d-lg-flex">
+        <div className="d-flex align-items-center gap-2">
+          <img src="/images/is-icon.png" alt="" width="40" height="40" className="rounded-3 bg-white p-1" />
+          <span className="fw-semibold fs-5">Inventory</span>
+        </div>
+        <div>
+          <h2 className="display-6 fw-bold mb-3">Stock, orders and sales across all your shops, in one place.</h2>
+          <p className="opacity-75 mb-0">
+            Track products and items, record walk-ins and freebies, import platform orders and see your profits.
+          </p>
+        </div>
+        <small className="opacity-75">&copy; {new Date().getFullYear()} Kuys Jordz</small>
+      </aside>
+
+      <main className="login-main">
+        <div className="login-card">
+          <img src="/images/is-icon.png" alt="" width="56" height="56" className="mb-3 d-lg-none" />
+          <h1 className="h3 fw-bold mb-1">Welcome back</h1>
+          <p className="text-body-secondary mb-4">Sign in with your Google account to continue.</p>
+
+          <div className="d-flex justify-content-center">
             <GoogleLogin
               onSuccess={handleGoogleSuccess}
               onError={() => {
                 setMessage("Google login failed");
                 setVariant("danger");
               }}
-              width="100%"
+              width="320"
               theme="outline"
               size="large"
+              text="signin_with"
+              locale="en"
             />
           </div>
 
-          {/* Alert */}
-          <AlertMessage message={message} variant={variant} />
+          {message && (
+            <Alert variant={variant} className="mt-3 mb-0 py-2" role="status">
+              {message}
+            </Alert>
+          )}
+
+          <p className="small text-body-secondary mt-4 mb-0">
+            New accounts need an administrator&apos;s approval before they can sign in.
+          </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

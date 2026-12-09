@@ -9,6 +9,15 @@ export default defineConfig({
     outDir: "dist",
     emptyOutDir: true,
   },
+  css: {
+    preprocessorOptions: {
+      scss: {
+        // Bootstrap 5.3's Sass still uses @import and legacy color functions
+        quietDeps: true,
+        silenceDeprecations: ["import", "global-builtin", "color-functions"],
+      },
+    },
+  },
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),

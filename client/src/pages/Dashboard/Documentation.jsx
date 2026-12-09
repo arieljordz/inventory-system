@@ -1,4 +1,5 @@
 import React from "react";
+import { Accordion } from "react-bootstrap";
 
 const Documentation = () => {
   const sections = [
@@ -384,7 +385,7 @@ const Documentation = () => {
   ];
 
   return (
-    <div className="max-w-4xl mx-auto p-6">
+    <div className="mx-auto" style={{ maxWidth: 960 }}>
       <h2 className="text-3xl font-bold text-center mb-4">
         📦 Multi-Platform Inventory Management System – User Guide
       </h2>
@@ -395,35 +396,14 @@ const Documentation = () => {
         operations across multiple platforms.
       </p>
 
-      <div className="accordion" id="documentationAccordion">
-        {sections.map((section, idx) => (
-          <div className="card" key={section.key}>
-            <div className="card-header" id={`heading${section.key}`}>
-              <h2 className="mb-0">
-                <button
-                  className="btn btn-link btn-block text-left"
-                  type="button"
-                  data-toggle="collapse"
-                  data-target={`#collapse${section.key}`}
-                  aria-expanded={idx === 0 ? "true" : "false"}
-                  aria-controls={`collapse${section.key}`}
-                >
-                  {section.title}
-                </button>
-              </h2>
-            </div>
-
-            <div
-              id={`collapse${section.key}`}
-              className={`collapse ${idx === 0 ? "show" : ""}`}
-              aria-labelledby={`heading${section.key}`}
-              data-parent="#documentationAccordion"
-            >
-              <div className="card-body">{section.content}</div>
-            </div>
-          </div>
+      <Accordion defaultActiveKey="0" className="mb-4">
+        {sections.map((section) => (
+          <Accordion.Item eventKey={section.key} key={section.key}>
+            <Accordion.Header as="h2">{section.title}</Accordion.Header>
+            <Accordion.Body>{section.content}</Accordion.Body>
+          </Accordion.Item>
         ))}
-      </div>
+      </Accordion>
 
       <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
         <h5 className="text-lg font-semibold mb-3">

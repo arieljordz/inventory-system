@@ -1,154 +1,86 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Dropdown } from "react-bootstrap";
+import { LuUser, LuMoon, LuSun, LuSettings, LuBookOpen, LuLogOut } from "react-icons/lu";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import Swal from "sweetalert2";
+import { useConfirm } from "./ConfirmDialog";
 import ProfileModal from "./ProfileModal";
 import { UserRoleEnum } from "../enums/enums";
+
+const initials = (name = "") =>
+  name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("") || "?";
 
 const UserDropdown = () => {
   const { logout, user } = useAuth();
   const { darkMode, toggleDarkMode } = useTheme();
+  const confirm = useConfirm();
   const navigate = useNavigate();
   const isAdmin = user?.role === UserRoleEnum.ADMIN;
-  const [open, setOpen] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
-  const dropdownRef = useRef(null);
+  const [imgFailed, setImgFailed] = useState(false);
 
-  const toggleDropdown = (e) => {
-    e.preventDefault();
-    setOpen((prev) => !prev);
-  };
-
-  // Close dropdown when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-
-    if (open) {
-      document.addEventListener("mousedown", handleClickOutside);
-    } else {
-      document.removeEventListener("mousedown", handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [open]);
-
-  const handleLogout = async (e) => {
-    e.preventDefault();
-
-    const result = await Swal.fire({
-      title: "Are you sure?",
-      text: "You will be logged out from the system.",
-      icon: "warning",
-      showCancelButton: true,
-      cancelButtonColor: "#6c757d",
-      confirmButtonText: "Yes, logout",
+  const handleLogout = async () => {
+    const ok = await confirm({
+      title: "Sign out?",
+      message: "You will need to sign in with Google again.",
+      confirmLabel: "Sign out",
     });
-
-    if (result.isConfirmed) {
-      await logout();
-      window.location.href = "/"; // fallback since no navigate
-    }
+    if (ok) await logout();
   };
+
+  const avatar =
+    user?.picture && !imgFailed ? (
+      <img src={user.picture} alt="" referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
+    ) : (
+      <span className="app-avatar" aria-hidden="true">
+        {initials(user?.name)}
+      </span>
+    );
 
   return (
     <>
-      <div className="nav-item dropdown" ref={dropdownRef}>
-        {/* Avatar as trigger */}
-        <a
-          href="#"
-          className="nav-link d-flex align-items-center"
-          onClick={toggleDropdown}
-          role="button"
-          title="User Menu"
-        >
-          <img
-            src={
-              user?.picture && user.picture.trim() !== ""
-                ? user.picture
-                : "/default-avatar.png"
-            }
-            alt="User Avatar"
-            className="profile-user-img img-fluid img-circle"
-            style={{
-              width: "32px",
-              height: "32px",
-              objectFit: "cover",
-              border: "1px solid #ccc",
-            }}
-          />
-        </a>
+      <Dropdown align="end">
+        <Dropdown.Toggle as="button" className="app-user-toggle" aria-label="Account menu">
+          {avatar}
+          <span className="d-none d-md-block">
+            <span className="fw-semibold">{user?.name}</span>
+            <small>{user?.role}</small>
+          </span>
+        </Dropdown.Toggle>
 
-        {/* Dropdown */}
-        {open && (
-          <div className="dropdown-menu dropdown-menu-lg dropdown-menu-right show">
-            <span className="dropdown-header">Account</span>
-            <div className="dropdown-divider"></div>
+        <Dropdown.Menu className="shadow">
+          <Dropdown.Header className="text-truncate" style={{ maxWidth: 260 }}>
+            {user?.email}
+          </Dropdown.Header>
+          <Dropdown.Item onClick={() => setShowProfile(true)}>
+            <LuUser className="me-2" aria-hidden="true" /> Profile
+          </Dropdown.Item>
+          <Dropdown.Item onClick={toggleDarkMode}>
+            {darkMode ? <LuSun className="me-2" aria-hidden="true" /> : <LuMoon className="me-2" aria-hidden="true" />}
+            {darkMode ? "Light mode" : "Dark mode"}
+          </Dropdown.Item>
+          {isAdmin && (
+            <Dropdown.Item onClick={() => navigate("/settings")}>
+              <LuSettings className="me-2" aria-hidden="true" /> Settings
+            </Dropdown.Item>
+          )}
+          <Dropdown.Item href="/documentation" target="_blank" rel="noopener noreferrer">
+            <LuBookOpen className="me-2" aria-hidden="true" /> Help &amp; docs
+          </Dropdown.Item>
+          <Dropdown.Divider />
+          <Dropdown.Item onClick={handleLogout}>
+            <LuLogOut className="me-2" aria-hidden="true" /> Sign out
+          </Dropdown.Item>
+        </Dropdown.Menu>
+      </Dropdown>
 
-            {/* Profile */}
-            <button
-              className="dropdown-item"
-              onClick={() => {
-                setShowProfile(true); // 👈 open modal
-                setOpen(false);
-              }}
-            >
-              <i className="fas fa-user mr-2"></i> Profile
-            </button>
-            <div className="dropdown-divider"></div>
-
-            {/* Appearance (theme toggle) */}
-            <button
-              className="dropdown-item d-flex align-items-center"
-              onClick={toggleDarkMode}
-              title={`Switch to ${darkMode ? "light" : "dark"} mode`}
-            >
-              <i className={`fas ${darkMode ? "fa-moon" : "fa-sun"} mr-2`}></i>
-              Appearance
-              <span className="ml-auto badge badge-secondary">
-                {darkMode ? "Dark" : "Light"}
-              </span>
-            </button>
-            <div className="dropdown-divider"></div>
-
-            {/* Settings (admin only) */}
-            {isAdmin && (
-              <>
-                <button
-                  className="dropdown-item"
-                  onClick={() => {
-                    setOpen(false);
-                    navigate("/settings");
-                  }}
-                >
-                  <i className="fas fa-cog mr-2"></i> Settings
-                </button>
-                <div className="dropdown-divider"></div>
-              </>
-            )}
-
-            {/* Logout */}
-            <button className="dropdown-item" onClick={handleLogout}>
-              <i className="fas fa-sign-out-alt mr-2"></i> Logout
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Profile Modal */}
-      {showProfile && (
-        <ProfileModal
-          user={user}
-          show={showProfile}
-          onClose={() => setShowProfile(false)}
-        />
-      )}
+      {showProfile && <ProfileModal user={user} show={showProfile} onClose={() => setShowProfile(false)} />}
     </>
   );
 };

@@ -1,22 +1,19 @@
 import React from "react";
 
+// Page title with a breadcrumb above it ("Inventory / Products").
 const Navpath = ({ levelOne, levelTwo, levelThree }) => (
-  <div className="content-header">
-    <div className="container-fluid pl-1 pr-1">
-      <div className="row mb-2">
-        <div className="col-sm-6">
-          <h1 className="m-0">{levelOne}</h1>
-        </div>
-        <div className="col-sm-6">
-          <ol className="breadcrumb float-sm-right">
-            <li className="breadcrumb-item">
-              <a href="#">{levelTwo}</a>
-            </li>
-            <li className="breadcrumb-item active">{levelThree}</li>
-          </ol>
-        </div>
-      </div>
-    </div>
+  <div className="mb-3">
+    <nav aria-label="Breadcrumb">
+      <ol className="breadcrumb small mb-1">
+        {levelTwo && <li className="breadcrumb-item text-body-secondary">{levelTwo}</li>}
+        {levelThree && (
+          <li className="breadcrumb-item active" aria-current="page">
+            {levelThree}
+          </li>
+        )}
+      </ol>
+    </nav>
+    <h1 className="m-0">{levelOne}</h1>
   </div>
 );
 

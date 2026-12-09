@@ -38,14 +38,14 @@ const Dashboard = () => {
       color: "warning",
       count: stats.productsNeedsRestock,
       label: "Products Needs Restock",
-      icon: "ion ion-alert",
+      icon: "fas fa-exclamation-triangle",
       path: "/products",
     },
     {
       color: "danger",
       count: stats.productsOutOfStock,
       label: "Products Out of Stock",
-      icon: "ion ion-close",
+      icon: "fas fa-times-circle",
       path: "/products",
     },
   ];
@@ -55,14 +55,14 @@ const Dashboard = () => {
       color: "orange",
       count: stats.itemsNeedsRestock,
       label: "Items Needs Restock",
-      icon: "ion ion-alert",
+      icon: "fas fa-exclamation-triangle",
       path: "/items",
     },
     {
       color: "maroon",
       count: stats.itemsOutOfStock,
       label: "Items Out of Stock",
-      icon: "ion ion-close",
+      icon: "fas fa-times-circle",
       path: "/items",
     },
   ];

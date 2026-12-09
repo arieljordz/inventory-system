@@ -1,30 +1,42 @@
 import React from "react";
-import NotificationButton from "../components/NotificationButton";
+import { useLocation } from "react-router-dom";
+import { LuMenu, LuPanelLeft, LuMoon, LuSun } from "react-icons/lu";
 import UserDropdown from "../components/UserDropdown";
+import { useTheme } from "../context/ThemeContext";
+import { pageTitle } from "./navConfig";
 
-const Header = () => {
+const Header = ({ onOpenDrawer, onToggleCollapse, collapsed }) => {
+  const { pathname } = useLocation();
+  const { darkMode, toggleDarkMode } = useTheme();
+
   return (
-    <nav className="main-header navbar navbar-expand navbar-white navbar-light fixed-top">
-      {/* Left navbar links */}
-      <ul className="navbar-nav">
-        <li className="nav-item">
-          <a className="nav-link" data-widget="pushmenu" href="#" role="button">
-            <i className="fas fa-bars"></i>
-          </a>
-        </li>
-      </ul>
+    <header className="app-topbar">
+      {/* Drawer below desktop width, collapse toggle on desktop */}
+      <button type="button" className="app-icon-btn borderless d-lg-none" aria-label="Open menu" onClick={onOpenDrawer}>
+        <LuMenu aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="app-icon-btn borderless d-none d-lg-inline-grid"
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-pressed={collapsed}
+        onClick={onToggleCollapse}
+      >
+        <LuPanelLeft aria-hidden="true" />
+      </button>
 
-      {/* Right navbar */}
-      <ul className="navbar-nav ml-auto align-items-center">
-        {/* <li className="nav-item">
-          <NotificationButton />
-        </li> */}
+      <div className="app-topbar-title flex-grow-1"><span className="d-md-none">{pageTitle(pathname)}</span></div>
 
-        <li className="nav-item">
-          <UserDropdown />
-        </li>
-      </ul>
-    </nav>
+      <button
+        type="button"
+        className="app-icon-btn"
+        aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+        onClick={toggleDarkMode}
+      >
+        {darkMode ? <LuSun aria-hidden="true" /> : <LuMoon aria-hidden="true" />}
+      </button>
+      <UserDropdown />
+    </header>
   );
 };
 

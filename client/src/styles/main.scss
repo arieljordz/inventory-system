@@ -1,0 +1,148 @@
+// App stylesheet: Bootstrap 5 built with our tokens, then app-wide pieces.
+@import "tokens";
+@import "bootstrap/scss/bootstrap";
+
+:root,
+[data-bs-theme="light"] {
+  --app-surface: #ffffff;
+  --app-accent-soft: #eeedfb;
+  --app-hover: rgba(91, 79, 209, 0.08);
+  --app-sidebar-w: 248px;
+  --app-rail-w: 72px;
+  --app-topbar-h: 64px;
+}
+
+[data-bs-theme="dark"] {
+  --app-surface: #171a23;
+  --app-accent-soft: #262347;
+  --app-hover: rgba(165, 158, 245, 0.12);
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid rgba($primary, 0.7);
+  outline-offset: 2px;
+}
+
+// Cards and tables
+.card {
+  box-shadow: $box-shadow-sm;
+}
+
+.table > thead > tr > th {
+  background: var(--bs-tertiary-bg);
+  color: var(--bs-secondary-color);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  border-bottom-width: 1px;
+}
+
+.table-hover > tbody > tr:hover > * {
+  --bs-table-bg-state: var(--app-hover);
+}
+
+.modal-content {
+  border: 0;
+  box-shadow: $box-shadow;
+}
+
+// Selects styled as text inputs keep their native arrow
+select.form-control {
+  appearance: auto;
+}
+
+// Visibility helper used by hidden file inputs
+.hide {
+  display: none !important;
+}
+
+.text-adaptive {
+  color: var(--bs-body-color);
+}
+
+.small-badge {
+  font-size: 0.55rem !important;
+  padding: 2px 4px !important;
+  line-height: 1 !important;
+  min-width: 14px !important;
+  top: 4px !important;
+  right: 0 !important;
+}
+
+.spinner-overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(15, 17, 23, 0.4);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.report-table-container {
+  max-height: 400px;
+  overflow: auto;
+  position: relative;
+}
+
+.report-table thead,
+.report-table tfoot {
+  position: sticky;
+  z-index: 2;
+}
+
+.report-table thead {
+  top: 0;
+}
+
+.report-table tfoot {
+  bottom: 0;
+  z-index: 1;
+  font-weight: 700;
+  background: var(--bs-tertiary-bg);
+}
+
+// Third-party widgets follow the theme
+:root {
+  --toastify-font-family: #{$font-family-sans-serif};
+  --toastify-color-success: #{$success};
+  --toastify-color-error: #{$danger};
+  --toastify-color-warning: #{$warning};
+  --toastify-color-info: #{$primary};
+}
+
+[data-bs-theme="dark"] {
+  --toastify-color-light: var(--app-surface);
+  --toastify-text-color-light: var(--bs-body-color);
+
+  .swal2-popup {
+    background: var(--app-surface);
+    color: var(--bs-body-color);
+  }
+
+  .swal2-title,
+  .swal2-html-container {
+    color: var(--bs-body-color);
+  }
+}
+
+.swal2-popup {
+  font-family: $font-family-sans-serif;
+  border-radius: $border-radius-lg;
+}
+
+@import "shell";
+@import "compat";
