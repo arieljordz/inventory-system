@@ -293,3 +293,56 @@ test.describe("admin", () => {
     await expect(page.getByLabel("Quantity")).toBeVisible();
   });
 });
+
+test.describe("installable app", () => {
+  test("manifest icons load at their stated sizes", async ({ page, request }) => {
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest.start_url).toBe("/dashboard");
+    await mockApi(page);
+    await page.goto("/");
+    for (const icon of manifest.icons.filter((i) => i.sizes !== "any")) {
+      const size = await page.evaluate(
+        (src) => new Promise((ok, fail) => {
+          const img = new Image();
+          img.onload = () => ok(`${img.naturalWidth}x${img.naturalHeight}`);
+          img.onerror = fail;
+          img.src = src;
+        }),
+        icon.src
+      );
+      expect(size, icon.src).toBe(icon.sizes);
+    }
+  });
+
+  test("the browser sees no installability errors", async ({ page, browserName }, info) => {
+    test.skip(browserName !== "chromium" || info.project.name !== "desktop", "Chromium DevTools check, desktop only");
+    await mockApi(page);
+    await page.goto("/");
+    await page.waitForLoadState("networkidle");
+    const cdp = await page.context().newCDPSession(page);
+    const { installabilityErrors } = await cdp.send("Page.getInstallabilityErrors");
+    // Playwright runs a private window, where installs are never offered; any
+    // manifest or icon problem would show up as another error id
+    expect(installabilityErrors.filter((e) => e.errorId !== "in-incognito")).toEqual([]);
+  });
+
+  test("Install app appears in the user menu when the browser offers it", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/dashboard");
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("button", { name: "Install app" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // Simulate the browser's install offer
+    await page.evaluate(() => {
+      const e = new Event("beforeinstallprompt", { cancelable: true });
+      e.prompt = () => { window.__prompted = true; };
+      e.userChoice = Promise.resolve({ outcome: "accepted" });
+      window.dispatchEvent(e);
+    });
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await page.getByRole("button", { name: "Install app" }).click();
+    expect(await page.evaluate(() => window.__prompted)).toBe(true);
+    await page.getByRole("button", { name: "Account menu" }).click();
+    await expect(page.getByRole("button", { name: "Install app" })).toHaveCount(0);
+  });
+});
