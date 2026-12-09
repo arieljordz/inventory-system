@@ -2,10 +2,11 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import api from "../api/api";
-import Swal from "sweetalert2";
+import { useConfirm } from "../components/ConfirmDialog";
 
 export const useAxiosInterceptor = () => {
   const { isAuthenticated, logout } = useAuth();
+  const confirm = useConfirm();
   const logoutTriggered = useRef(false); // prevent multiple logouts
 
   useEffect(() => {
@@ -28,11 +29,11 @@ export const useAxiosInterceptor = () => {
         ) {
           logoutTriggered.current = true; // only trigger once
 
-          Swal.fire({
-            icon: "warning",
-            title: "Session Expired",
-            text: "You have been logged out. Please login again.",
-            confirmButtonText: "OK",
+          confirm({
+            title: "Session expired",
+            message: "You have been signed out. Please sign in again.",
+            confirmLabel: "Sign in again",
+            cancelLabel: null,
           }).then(() => {
             logout(); // clears user and redirects to "/"
             logoutTriggered.current = false; // reset after logout completes
@@ -46,5 +47,5 @@ export const useAxiosInterceptor = () => {
     return () => {
       api.interceptors.response.eject(interceptor);
     };
-  }, [isAuthenticated, logout]);
+  }, [isAuthenticated, logout, confirm]);
 };

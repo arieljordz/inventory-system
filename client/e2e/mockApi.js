@@ -90,6 +90,29 @@ const AUDIT = [
   { _id: "a3", action: "IMPORT_ORDER", collectionName: "orders", description: "Imported 48 Shopee orders", createdAt: day },
 ];
 
+const USERS = [
+  { _id: "u1", name: "Test Admin", email: "admin@example.test", role: "admin", isVerified: true, createdAt: day },
+  { _id: "u2", name: "Maria Santos", email: "maria@example.test", role: "user", isVerified: true, createdAt: day },
+  { _id: "u3", name: "Jun Reyes", email: "jun@example.test", role: "user", isVerified: false, createdAt: day },
+];
+const FLAGS = [
+  { key: "dailyBackup", name: "Daily backup", description: "Back up every collection at 2:00 AM.", enabled: true },
+  { key: "lowStockAlerts", name: "Low-stock alerts", description: "Highlight items that need restocking.", enabled: false },
+];
+const BACKUPS = [
+  {
+    folder: "backups_12092026_0200AM",
+    type: "daily",
+    createdAt: day,
+    sizeBytes: 5242880,
+    totalDocuments: 18420,
+    collections: [
+      { collection: "orders", file: "backups_12092026_0200AM/orders.json", count: 15000 },
+      { collection: "products", file: "backups_12092026_0200AM/products.json", count: 420 },
+    ],
+  },
+];
+
 const MONTHS = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const plat = (f, base) => MONTHS.map((month, i) => ({
   month,
@@ -113,7 +136,12 @@ const ROUTES = [
   ["GET", "/api/sales/order-sales", () => ({ orders: ORDERS, totalOrders: 4, totalPages: 1 })],
   ["GET", "/api/price-adjustments/", () => ({ data: HISTORY })],
   ["POST", "/api/price-adjustments/apply", () => ({ message: "Adjustment applied" })],
-  ["POST", "/api/orders/import-orders", () => ({ details: { imported: [], skipped: [] } })],
+  ["POST", "/api/orders/import-orders", () => ({
+    details: {
+      imported: [{ platformOrderId: "LZ1001", reason: "Imported" }, { platformOrderId: "LZ1002", reason: "Imported" }],
+      skipped: [{ platformOrderId: "LZ1003", reason: "Product not found" }],
+    },
+  })],
   ["GET", "/api/walk-ins/stats", () => ({ totalSales: 48250, transactionCount: 132, avgTransactionValue: 365.53, topSellingItem: { name: "Ceramic Mug 12oz", quantity: 58 } })],
   ["GET", "/api/freebies/stats", () => ({ transactionCount: 14, totalReferenceValue: 6120, avgTransactionValue: 437.14, topSellingItem: { name: "Sticker Pack", quantity: 22 } })],
   ["GET", "/api/dashboard/charts", () => CHARTS],
@@ -124,10 +152,16 @@ const ROUTES = [
   ["GET", "/api/auth/me", () => ADMIN],
   ["POST", "/api/auth/logout", () => ({ message: "Logged out" })],
   ["GET", "/api/dashboard/stats", () => ({ productsNeedsRestock: 3, productsOutOfStock: 1, itemsNeedsRestock: 5, itemsOutOfStock: 0 })],
-  ["GET", "/api/settings/feature-flags", () => []],
-  ["GET", "/api/settings/commission", () => ({ value: 0 })],
-  ["GET", "/api/settings/collections", () => []],
-  ["GET", "/api/settings/backups", () => []],
+  ["GET", "/api/settings/commission", () => ({ value: 0.12 })],
+  ["PUT", "/api/settings/commission", () => ({ success: true })],
+  ["GET", "/api/settings/collections", () => ["auditlogs", "items", "orders", "products", "users"]],
+  ["GET", "/api/settings/backups", () => BACKUPS],
+  ["GET", "/api/settings/backup/status", () => ({ job: null, busy: null })],
+  ["GET", "/api/settings/feature-flags", () => FLAGS],
+  ["PUT", "/api/settings/feature-flags", () => ({ success: true })],
+  ["GET", "/api/settings/number/", () => [{ ...ORDERS[0], orderNumber: ORDERS[0].platformOrderId, product: { name: "Ceramic Mug 12oz", variant: "White", price: 249 } }]],
+  ["GET", "/api/users", () => ({ data: USERS, pagination: { total: USERS.length, page: 1, limit: 10, totalPages: 1 } })],
+  ["POST", "/api/users", () => ({ _id: "u9" })],
 ];
 
 export async function mockApi(page, { user = ADMIN } = {}) {

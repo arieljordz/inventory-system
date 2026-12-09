@@ -1,6 +1,8 @@
 import React, { useState, useEffect, Fragment } from "react";
+import { Spinner } from "react-bootstrap";
+import { LuChevronUp, LuCode, LuFilter, LuCalendar, LuFingerprint, LuSearch, LuTrash2, LuTriangleAlert } from "react-icons/lu";
 import { toast } from "react-toastify";
-import PaginationControls from "../../components/PaginationControls";
+import { TablePagination } from "../../components/ui/DataTable";
 import SettingsCleanupModal from "./SettingsCleanupModal";
 import {
   getCollections,
@@ -177,18 +179,18 @@ const SettingsCleanup = () => {
     <>
       {/* Step 1: criteria */}
       <div className="card p-3">
-        <h5 className="mb-1">Data Cleanup</h5>
-        <p className="text-muted mb-3">
+        <h2 className="fs-6 fw-semibold mb-1">Data cleanup</h2>
+        <p className="text-body-secondary mb-3">
           Delete records from a collection by date range or document ID. Nothing is deleted until you
           preview the matching records with <strong>Select First</strong> and confirm.
         </p>
 
         <div className="row">
-          <div className="col-md-4 form-group">
-            <label htmlFor="cleanup-collection">Collection</label>
+          <div className="col-md-4 mb-3">
+            <label className="form-label" htmlFor="cleanup-collection">Collection</label>
             <select
               id="cleanup-collection"
-              className="form-control"
+              className="form-select"
               value={collection}
               onChange={(e) => setCollection(e.target.value)}
             >
@@ -202,9 +204,9 @@ const SettingsCleanup = () => {
           </div>
 
           {collection && (
-            <div className="col-md-8 form-group">
-              <label className="d-block">Cleanup method</label>
-              <div className="btn-group btn-group-toggle" role="group" aria-label="Cleanup method">
+            <div className="col-md-8 mb-3">
+              <label className="form-label d-block">Cleanup method</label>
+              <div className="btn-group" role="group" aria-label="Cleanup method">
                 <button
                   type="button"
                   className={`btn btn-sm ${method === "date" ? "btn-primary" : "btn-outline-primary"}`}
@@ -212,18 +214,18 @@ const SettingsCleanup = () => {
                   disabled={!dateFieldsLoading && dateFields.length === 0}
                   title={dateFields.length === 0 ? "No date fields in this collection" : ""}
                 >
-                  <i className="far fa-calendar-alt mr-1"></i> Date Range
+                  <LuCalendar className="me-1" aria-hidden="true" /> Date Range
                 </button>
                 <button
                   type="button"
                   className={`btn btn-sm ${method === "id" ? "btn-primary" : "btn-outline-primary"}`}
                   onClick={() => setMethod("id")}
                 >
-                  <i className="fas fa-fingerprint mr-1"></i> Document ID
+                  <LuFingerprint className="me-1" aria-hidden="true" /> Document ID
                 </button>
               </div>
               {!dateFieldsLoading && dateFields.length === 0 && (
-                <small className="form-text text-muted">
+                <small className="form-text text-body-secondary">
                   No date fields found in this collection, so only Document ID is available.
                 </small>
               )}
@@ -233,11 +235,11 @@ const SettingsCleanup = () => {
 
         {collection && method === "date" && dateFields.length > 0 && (
           <div className="row">
-            <div className="col-md-4 form-group">
-              <label htmlFor="cleanup-date-field">Date field</label>
+            <div className="col-md-4 mb-3">
+              <label className="form-label" htmlFor="cleanup-date-field">Date field</label>
               <select
                 id="cleanup-date-field"
-                className="form-control"
+                className="form-select"
                 value={dateField}
                 onChange={(e) => setDateField(e.target.value)}
               >
@@ -248,8 +250,8 @@ const SettingsCleanup = () => {
                 ))}
               </select>
             </div>
-            <div className="col-md-4 form-group">
-              <label htmlFor="cleanup-start">Start date</label>
+            <div className="col-md-4 mb-3">
+              <label className="form-label" htmlFor="cleanup-start">Start date</label>
               <input
                 id="cleanup-start"
                 type="date"
@@ -259,8 +261,8 @@ const SettingsCleanup = () => {
                 onChange={(e) => setStartDate(e.target.value)}
               />
             </div>
-            <div className="col-md-4 form-group">
-              <label htmlFor="cleanup-end">End date</label>
+            <div className="col-md-4 mb-3">
+              <label className="form-label" htmlFor="cleanup-end">End date</label>
               <input
                 id="cleanup-end"
                 type="date"
@@ -272,7 +274,7 @@ const SettingsCleanup = () => {
               <div className="invalid-feedback">End date cannot be earlier than start date.</div>
             </div>
             <div className="col-12">
-              <small className="text-muted d-block mb-2">
+              <small className="text-body-secondary d-block mb-2">
                 Both dates are included (whole days, Philippine time).
               </small>
             </div>
@@ -281,12 +283,12 @@ const SettingsCleanup = () => {
 
         {collection && method === "id" && (
           <div className="row">
-            <div className="col-md-6 form-group">
-              <label htmlFor="cleanup-id">Document ID (_id)</label>
+            <div className="col-md-6 mb-3">
+              <label className="form-label" htmlFor="cleanup-id">Document ID (_id)</label>
               <input
                 id="cleanup-id"
                 type="text"
-                className={`form-control text-monospace ${documentId && !OBJECT_ID.test(documentId.trim()) ? "is-invalid" : ""}`}
+                className={`form-control font-monospace ${documentId && !OBJECT_ID.test(documentId.trim()) ? "is-invalid" : ""}`}
                 placeholder="e.g. 64b7f2c9a1e4c2d3f5a6b7c8"
                 value={documentId}
                 onChange={(e) => setDocumentId(e.target.value)}
@@ -299,38 +301,38 @@ const SettingsCleanup = () => {
 
         <div>
           <button
-            className="btn btn-info"
+            className="btn btn-primary"
             onClick={handleSelectFirst}
             disabled={!!validationError || previewLoading}
             title={validationError || "Preview matching records (read-only)"}
           >
-            <i className={`fas ${previewLoading ? "fa-spinner fa-spin" : "fa-search"} mr-2`}></i>
+            {previewLoading ? <Spinner size="sm" className="me-2" aria-hidden="true" /> : <LuSearch className="me-2" aria-hidden="true" />}
             Select First
           </button>
           {validationError && collection && (
-            <small className="text-muted ml-2">{validationError}</small>
+            <small className="text-body-secondary ms-2">{validationError}</small>
           )}
         </div>
       </div>
 
       {/* Step 2: preview (read-only) */}
       {preview && (
-        <div className="card card-outline card-info">
+        <div className="card">
           <div className="card-header d-flex flex-wrap align-items-center">
-            <h3 className="card-title mb-0 mr-3">
-              <i className="fas fa-eye mr-2"></i>Preview <small className="text-muted">— read-only, nothing deleted</small>
-            </h3>
-            <span className={`badge ${preview.totalCount ? "badge-warning" : "badge-secondary"} mr-2`}>
+            <h2 className="fs-6 fw-semibold mb-0 me-3">
+              Preview <small className="text-body-secondary">— read-only, nothing deleted</small>
+            </h2>
+            <span className={`badge rounded-pill ${preview.totalCount ? "text-bg-warning" : "text-bg-secondary"} me-2`}>
               {preview.totalCount.toLocaleString()} matching record(s)
             </span>
-            <small className="text-muted">
+            <small className="text-body-secondary">
               <code>{preview.criteria.collection}</code> where {describe(preview.criteria)}
             </small>
           </div>
 
           <div className="card-body p-0">
             {preview.totalCount === 0 ? (
-              <p className="text-muted p-3 mb-0">No records match these criteria.</p>
+              <p className="text-body-secondary p-3 mb-0">No records match these criteria.</p>
             ) : (
               <div className="table-responsive">
                 <table className="table table-sm table-hover mb-0">
@@ -342,7 +344,7 @@ const SettingsCleanup = () => {
                         <th key={d}>
                           {d}
                           {d === preview.criteria.dateField && (
-                            <i className="fas fa-filter text-info ml-1" title="Filtered by this field"></i>
+                            <LuFilter className="text-info ms-1" aria-label="Filtered by this field" />
                           )}
                         </th>
                       ))}
@@ -356,14 +358,14 @@ const SettingsCleanup = () => {
                     {preview.records.map((record, i) => (
                       <Fragment key={record._id ?? i}>
                         <tr>
-                          <td className="text-muted">{(preview.page - 1) * preview.pageSize + i + 1}</td>
+                          <td className="text-body-secondary">{(preview.page - 1) * preview.pageSize + i + 1}</td>
                           <td>
                             <code>{String(record._id)}</code>
                           </td>
                           {columns.dates.map((d) => (
                             <td
                               key={d}
-                              className={`text-nowrap ${d === preview.criteria.dateField ? "font-weight-bold" : ""}`}
+                              className={`text-nowrap ${d === preview.criteria.dateField ? "fw-bold" : ""}`}
                             >
                               {formatDateTime(record[d])}
                             </td>
@@ -373,13 +375,13 @@ const SettingsCleanup = () => {
                               {truncate(record[f], 40)}
                             </td>
                           ))}
-                          <td className="text-right">
+                          <td className="text-end">
                             <button
-                              className="btn btn-xs btn-outline-secondary"
+                              className="btn btn-sm btn-outline-secondary"
                               onClick={() => setExpanded(expanded === i ? null : i)}
                               title="View full record"
                             >
-                              <i className={`fas ${expanded === i ? "fa-chevron-up" : "fa-code"}`}></i>
+                              {expanded === i ? <LuChevronUp aria-hidden="true" /> : <LuCode aria-hidden="true" />}
                             </button>
                           </td>
                         </tr>
@@ -401,35 +403,33 @@ const SettingsCleanup = () => {
           </div>
 
           {preview.totalCount > preview.pageSize && (
-            <div className="card-footer">
-              <PaginationControls
-                currentPage={preview.page}
-                totalItems={preview.totalCount}
-                itemsPerPage={preview.pageSize}
-                onPageChange={(page) => runPreview(preview.criteria, page)}
-                disabled={previewLoading}
-              />
-            </div>
+            <TablePagination
+              page={preview.page}
+              pageSize={preview.pageSize}
+              total={preview.totalCount}
+              onPage={(page) => runPreview(preview.criteria, page)}
+              disabled={previewLoading}
+            />
           )}
         </div>
       )}
 
       {/* Step 3: cleanup (destructive) */}
       {preview && preview.totalCount > 0 && (
-        <div className="card card-outline card-danger">
+        <div className="card">
           <div className="card-body d-flex flex-wrap align-items-center justify-content-between">
-            <div className="mr-3">
+            <div className="me-3">
               <h5 className="text-danger mb-1">
-                <i className="fas fa-exclamation-triangle mr-2"></i>Execute Cleanup
+                <LuTriangleAlert className="me-2" aria-hidden="true" />Delete the matching records
               </h5>
-              <p className="mb-0 text-muted">
+              <p className="mb-0 text-body-secondary">
                 Permanently deletes the <strong>{preview.totalCount.toLocaleString()}</strong> record(s) shown
                 above, and only those. If the data changes or this preview is older than 15 minutes,
                 you'll be asked to run Select First again.
               </p>
             </div>
             <button className="btn btn-danger mt-2 mt-md-0" onClick={openCleanupModal} disabled={previewLoading}>
-              <i className="fas fa-trash-alt mr-2"></i>
+              <LuTrash2 className="me-2" aria-hidden="true" />
               Delete {preview.totalCount.toLocaleString()} Record(s)
             </button>
           </div>

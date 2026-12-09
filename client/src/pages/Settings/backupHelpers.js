@@ -1,12 +1,13 @@
 // Shared helpers for the System Backups tab
+import { LuUser, LuClock, LuShieldCheck } from "react-icons/lu";
 
 // Collections the server refuses to restore (the audit trail must survive)
 export const RESTORE_BLOCKED = ["auditlogs"];
 
 export const TYPE_BADGES = {
-  manual: { label: "Manual", className: "badge-primary", icon: "fas fa-user" },
-  daily: { label: "Daily", className: "badge-info", icon: "fas fa-clock" },
-  "pre-restore": { label: "Pre-restore", className: "badge-warning", icon: "fas fa-shield-alt" },
+  manual: { label: "Manual", className: "bg-primary-subtle text-primary-emphasis", icon: LuUser },
+  daily: { label: "Daily", className: "bg-info-subtle text-info-emphasis", icon: LuClock },
+  "pre-restore": { label: "Pre-restore", className: "bg-warning-subtle text-warning-emphasis", icon: LuShieldCheck },
 };
 
 export const formatSize = (bytes) => {

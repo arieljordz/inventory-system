@@ -497,3 +497,159 @@
     font-size: 1.125rem;
   }
 }
+
+// Round user picture, or initials when there is none
+.user-avatar {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+  background: var(--app-accent-soft);
+  color: var(--bs-primary-text-emphasis);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+// Settings section tabs: underlined, scroll sideways on phones
+.settings-tabs {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--bs-border-color);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding: 0.625rem 0.875rem;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--bs-secondary-color);
+  font-weight: 500;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--bs-body-color);
+  }
+
+  &.active {
+    color: var(--bs-primary-text-emphasis);
+    border-bottom-color: var(--bs-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+    border-radius: var(--bs-border-radius-sm);
+  }
+}
+
+// Small single-purpose forms
+.settings-narrow {
+  max-width: 480px;
+}
+
+// Spinning icon (e.g. refresh while loading)
+.spin {
+  animation: app-spin 0.9s linear infinite;
+}
+
+@keyframes app-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+
+// User guide
+.doc-page {
+  max-width: 880px;
+}
+
+.doc-group-title {
+  margin: 1.75rem 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--bs-secondary-color);
+}
+
+.doc-accordion {
+  --bs-accordion-bg: var(--app-surface);
+  --bs-accordion-active-bg: var(--app-surface);
+  --bs-accordion-active-color: var(--bs-body-color);
+  --bs-accordion-btn-focus-box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.25);
+
+  .accordion-header {
+    margin: 0;
+  }
+
+  .accordion-button {
+    gap: 0.75rem;
+    font-weight: 600;
+  }
+}
+
+.doc-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--bs-border-radius);
+  background: var(--app-accent-soft);
+  color: var(--bs-primary-text-emphasis);
+}
+
+.doc-subhead {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.doc-list,
+.doc-steps {
+  padding-left: 1.25rem;
+  margin-bottom: 1rem;
+
+  li + li {
+    margin-top: 0.25rem;
+  }
+}
+
+.doc-steps li::marker {
+  color: var(--bs-secondary-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.doc-ui {
+  font-weight: 600;
+}
+
+.user-avatar-lg {
+  width: 64px;
+  height: 64px;
+  font-size: 1.25rem;
+}

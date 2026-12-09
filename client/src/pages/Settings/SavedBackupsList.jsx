@@ -1,4 +1,6 @@
 import React, { Fragment, useMemo, useState } from "react";
+import { Spinner } from "react-bootstrap";
+import { LuChevronDown, LuChevronRight, LuChevronUp, LuRefreshCw, LuDownload, LuFileArchive, LuFileCode, LuFolderOpen, LuTrash2, LuUndo2 } from "react-icons/lu";
 import { TYPE_BADGES, formatDate, formatSize, timeAgo } from "./backupHelpers";
 
 const FILTERS = [
@@ -11,8 +13,8 @@ const FILTERS = [
 const TypeBadge = ({ type }) => {
   const badge = TYPE_BADGES[type] || TYPE_BADGES.manual;
   return (
-    <span className={`badge ${badge.className}`}>
-      <i className={`${badge.icon} mr-1`}></i>
+    <span className={`badge rounded-pill status-badge ${badge.className}`}>
+      <badge.icon className="me-1" aria-hidden="true" />
       {badge.label}
     </span>
   );
@@ -29,28 +31,28 @@ const BackupActions = ({ backup, downloading, onDownloadZip, onRestore, onDelete
   return (
     <div className={block ? "d-flex" : "text-nowrap"}>
       <button
-        className={`${btn} btn-outline-success mr-1`}
+        className={`${btn} btn-outline-secondary me-1`}
         onClick={() => onDownloadZip(backup)}
         disabled={isDownloading}
         title="Download all files as a .zip"
       >
-        <i className={`fas ${isDownloading ? "fa-spinner fa-spin" : "fa-file-archive"}`}></i>
-        <span className={block ? "ml-1" : "d-none d-xl-inline ml-1"}>
+        {isDownloading ? <Spinner size="sm" aria-hidden="true" /> : <LuFileArchive aria-hidden="true" />}
+        <span className={block ? "ms-1" : "d-none d-xl-inline ms-1"}>
           {isDownloading ? (progress ? formatSize(progress) : "Preparing…") : "Download"}
         </span>
       </button>
       <button
-        className={`${btn} btn-outline-warning mr-1`}
+        className={`${btn} btn-outline-warning me-1`}
         onClick={() => onRestore(backup)}
         disabled={disabled}
         title="Restore"
       >
-        <i className="fas fa-undo-alt"></i>
-        <span className={block ? "ml-1" : "d-none d-xl-inline ml-1"}>Restore</span>
+        <LuUndo2 aria-hidden="true" />
+        <span className={block ? "ms-1" : "d-none d-xl-inline ms-1"}>Restore</span>
       </button>
       <button className={`${btn} btn-outline-danger`} onClick={() => onDelete(backup)} disabled={disabled} title="Delete">
-        <i className="fas fa-trash-alt"></i>
-        <span className={block ? "ml-1" : "sr-only"}>Delete</span>
+        <LuTrash2 aria-hidden="true" />
+        <span className={block ? "ms-1" : "visually-hidden"}>Delete</span>
       </button>
     </div>
   );
@@ -62,16 +64,16 @@ const BackupFiles = ({ backup, onDownloadFile }) => (
     {backup.collections.map((c) => (
       <li key={c.file} className="list-group-item d-flex justify-content-between align-items-center px-2 py-1">
         <span className="text-break">
-          <i className="far fa-file-code text-muted mr-2"></i>
+          <LuFileCode className="text-body-secondary me-2" aria-hidden="true" />
           {c.collection}
-          {c.count != null && <span className="text-muted ml-1">({c.count.toLocaleString()} docs)</span>}
+          {c.count != null && <span className="text-body-secondary ms-1">({c.count.toLocaleString()} docs)</span>}
         </span>
         <button
-          className="btn btn-xs btn-link p-0 ml-2"
+          className="btn btn-sm btn-link p-0 ms-2"
           onClick={() => onDownloadFile(c.file)}
           title={`Download ${c.collection} only`}
         >
-          <i className="fas fa-download"></i>
+          <LuDownload aria-hidden="true" />
         </button>
       </li>
     ))}
@@ -106,15 +108,15 @@ const SavedBackupsList = ({
   const actionProps = { downloading, onDownloadZip, onRestore, onDelete, disabled: disableActions };
 
   return (
-    <div className="card card-outline card-secondary mb-0">
+    <div className="card mb-0">
       <div className="card-header">
         <div className="d-flex flex-wrap align-items-center">
-          <h3 className="card-title mb-0 mr-auto">
-            <i className="fas fa-archive mr-2 text-secondary"></i>Saved Backups
-          </h3>
+          <h2 className="fs-6 fw-semibold mb-0 me-auto">
+            Saved backups
+          </h2>
           <button className="btn btn-sm btn-outline-secondary" onClick={onRefresh} disabled={loading} title="Refresh">
-            <i className={`fas fa-sync-alt ${loading ? "fa-spin" : ""}`}></i>
-            <span className="d-none d-sm-inline ml-1">Refresh</span>
+            <LuRefreshCw className={loading ? "spin" : ""} aria-hidden="true" />
+            <span className="d-none d-sm-inline ms-1">Refresh</span>
           </button>
         </div>
       </div>
@@ -123,15 +125,15 @@ const SavedBackupsList = ({
         {/* Summary */}
         <div className="row text-center mb-3">
           <div className="col-4">
-            <div className="text-muted small">Backups</div>
+            <div className="text-body-secondary small">Backups</div>
             <div className="h5 mb-0">{backups.length}</div>
           </div>
           <div className="col-4">
-            <div className="text-muted small">Total size</div>
+            <div className="text-body-secondary small">Total size</div>
             <div className="h5 mb-0">{formatSize(totalSize)}</div>
           </div>
           <div className="col-4">
-            <div className="text-muted small">Latest</div>
+            <div className="text-body-secondary small">Latest</div>
             <div className="h6 mb-0 mt-1" title={latest ? formatDate(latest.createdAt) : ""}>
               {latest ? timeAgo(latest.createdAt) : "—"}
             </div>
@@ -143,11 +145,11 @@ const SavedBackupsList = ({
           {FILTERS.map((f) => (
             <button
               key={f.key}
-              className={`btn btn-sm mr-1 mb-1 ${filter === f.key ? "btn-secondary" : "btn-outline-secondary"}`}
+              className={`btn btn-sm me-1 mb-1 ${filter === f.key ? "btn-secondary" : "btn-outline-secondary"}`}
               onClick={() => setFilter(f.key)}
             >
               {f.label}
-              <span className={`badge ml-1 ${filter === f.key ? "badge-light" : "badge-secondary"}`}>
+              <span className={`badge rounded-pill ms-1 ${filter === f.key ? "text-bg-light" : "text-bg-secondary"}`}>
                 {counts[f.key] || 0}
               </span>
             </button>
@@ -155,12 +157,12 @@ const SavedBackupsList = ({
         </div>
 
         {loading && backups.length === 0 ? (
-          <p className="text-muted text-center py-4 mb-0">
-            <i className="fas fa-spinner fa-spin mr-2"></i>Loading backups…
+          <p className="text-body-secondary text-center py-4 mb-0">
+            <Spinner size="sm" className="me-2" aria-hidden="true" />Loading backups…
           </p>
         ) : visible.length === 0 ? (
-          <div className="text-muted text-center py-4">
-            <i className="far fa-folder-open fa-2x mb-2 d-block"></i>
+          <div className="text-body-secondary text-center py-4">
+            <LuFolderOpen className="fs-2 mb-2 d-block mx-auto" aria-hidden="true" />
             {backups.length === 0 ? "No saved backups yet." : "No backups of this type."}
           </div>
         ) : (
@@ -173,10 +175,10 @@ const SavedBackupsList = ({
                     <th style={{ width: 32 }}></th>
                     <th>Date</th>
                     <th>Type</th>
-                    <th className="text-right">Collections</th>
-                    <th className="text-right">Documents</th>
-                    <th className="text-right">Size</th>
-                    <th className="text-right">Actions</th>
+                    <th className="text-end">Collections</th>
+                    <th className="text-end">Documents</th>
+                    <th className="text-end">Size</th>
+                    <th className="text-end">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,25 +187,25 @@ const SavedBackupsList = ({
                       <tr>
                         <td className="align-middle">
                           <button
-                            className="btn btn-xs btn-link p-0"
+                            className="btn btn-sm btn-link p-0"
                             onClick={() => toggle(backup.folder)}
                             title="Show files"
                             aria-expanded={expanded === backup.folder}
                           >
-                            <i className={`fas fa-chevron-${expanded === backup.folder ? "down" : "right"}`}></i>
+                            {expanded === backup.folder ? <LuChevronDown aria-hidden="true" /> : <LuChevronRight aria-hidden="true" />}
                           </button>
                         </td>
                         <td className="align-middle" title={backup.folder}>
                           <div>{formatDate(backup.createdAt)}</div>
-                          <small className="text-muted">{timeAgo(backup.createdAt)}</small>
+                          <small className="text-body-secondary">{timeAgo(backup.createdAt)}</small>
                         </td>
                         <td className="align-middle">
                           <TypeBadge type={backup.type} />
                         </td>
-                        <td className="align-middle text-right">{backup.collections.length}</td>
-                        <td className="align-middle text-right">{documentsText(backup)}</td>
-                        <td className="align-middle text-right">{formatSize(backup.sizeBytes)}</td>
-                        <td className="align-middle text-right">
+                        <td className="align-middle text-end">{backup.collections.length}</td>
+                        <td className="align-middle text-end">{documentsText(backup)}</td>
+                        <td className="align-middle text-end">{formatSize(backup.sizeBytes)}</td>
+                        <td className="align-middle text-end">
                           <BackupActions backup={backup} {...actionProps} />
                         </td>
                       </tr>
@@ -227,24 +229,24 @@ const SavedBackupsList = ({
                 <div key={backup.folder} className="border rounded p-2 mb-2">
                   <div className="d-flex justify-content-between align-items-start mb-1">
                     <div>
-                      <div className="font-weight-bold">{formatDate(backup.createdAt)}</div>
-                      <small className="text-muted">{timeAgo(backup.createdAt)}</small>
+                      <div className="fw-bold">{formatDate(backup.createdAt)}</div>
+                      <small className="text-body-secondary">{timeAgo(backup.createdAt)}</small>
                     </div>
                     <TypeBadge type={backup.type} />
                   </div>
-                  <div className="d-flex justify-content-between small text-muted mb-2">
+                  <div className="d-flex justify-content-between small text-body-secondary mb-2">
                     <span>{backup.collections.length} collections</span>
                     <span>{documentsText(backup)} docs</span>
                     <span>{formatSize(backup.sizeBytes)}</span>
                   </div>
                   <BackupActions backup={backup} {...actionProps} block />
                   <button
-                    className="btn btn-sm btn-link btn-block mt-1 p-0"
+                    className="btn btn-sm btn-link w-100 mt-1 p-0"
                     onClick={() => toggle(backup.folder)}
                     aria-expanded={expanded === backup.folder}
                   >
                     {expanded === backup.folder ? "Hide files" : "Show files"}
-                    <i className={`fas fa-chevron-${expanded === backup.folder ? "up" : "down"} ml-1`}></i>
+                    {expanded === backup.folder ? <LuChevronUp className="ms-1" aria-hidden="true" /> : <LuChevronDown className="ms-1" aria-hidden="true" />}
                   </button>
                   {expanded === backup.folder && (
                     <BackupFiles backup={backup} onDownloadFile={onDownloadFile} />

@@ -1,87 +1,89 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
-import { TextInput } from "../../components/FormInputs";
-import { useSpinner } from "../../context/SpinnerContext";
+import { Form, InputGroup, Spinner } from "react-bootstrap";
 import { getCommission, updateCommission } from "../../services/settingsService";
 
 const SettingsCommissions = () => {
-  const { showSpinner, hideSpinner } = useSpinner();
-
-  const [commission, setCommission] = useState(""); // percentage string
+  const [commission, setCommission] = useState(""); // percentage string, e.g. "25"
+  const [saved, setSaved] = useState("");
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  // 🔍 Load commission on mount
   useEffect(() => {
-    const loadCommission = async () => {
-      try {
-        showSpinner();
-        const data = await getCommission();
-
+    getCommission()
+      .then((data) => {
         if (data?.value !== undefined) {
-          setCommission((data.value * 100).toString()); // 0.25 → "25"
+          const pct = String(+(data.value * 100).toFixed(4)); // 0.25 -> "25"
+          setCommission(pct);
+          setSaved(pct);
         }
-      } catch (error) {
+      })
+      .catch((error) => {
         console.error(error);
         toast.error("Failed to load commission settings.");
-      } finally {
-        hideSpinner();
-        setLoading(false);
-      }
-    };
-
-    loadCommission();
+      })
+      .finally(() => setLoading(false));
   }, []);
 
-  // 💾 Save updated commission
-  const handleUpdate = async () => {
-    if (!commission.trim()) {
-      toast.error("Please enter a commission percentage.");
-      return;
-    }
+  const numeric = parseFloat(commission);
+  const invalid = commission.trim() !== "" && (isNaN(numeric) || numeric < 0 || numeric > 100);
 
-    const numeric = parseFloat(commission);
-    if (isNaN(numeric) || numeric < 0 || numeric > 100) {
+  const handleUpdate = async (e) => {
+    e.preventDefault();
+    if (!commission.trim() || invalid) {
       toast.error("Commission must be between 0 and 100.");
       return;
     }
-
-    const commissionRate = numeric / 100; // Convert 25 → 0.25
-
     try {
-      showSpinner();
-      await updateCommission(commissionRate);
-      toast.success("Commission updated successfully.");
+      setSaving(true);
+      await updateCommission(numeric / 100);
+      setSaved(commission);
+      toast.success("Commission updated.");
     } catch (error) {
       console.error(error);
       toast.error("Failed to update commission.");
     } finally {
-      hideSpinner();
+      setSaving(false);
     }
   };
 
   return (
-    <div className="container mt-3">
-      <h4 className="mb-3">🛠 Commission Settings</h4>
+    <Form className="card card-body settings-narrow" onSubmit={handleUpdate}>
+      <h2 className="fs-6 fw-semibold mb-1">Platform commission</h2>
+      <p className="small text-body-secondary mb-3">The share the platforms keep from each sale. It is used when calculating profits.</p>
 
-      {loading ? (
-        <p>Loading...</p>
-      ) : (
-        <div className="card p-3" style={{ maxWidth: "400px" }}>
-          <label className="fw-bold mb-1">Commission (%)</label>
+      <Form.Group controlId="commission">
+        <Form.Label>Commission</Form.Label>
+        {loading ? (
+          <div className="placeholder-glow">
+            <span className="placeholder col-12 rounded" style={{ height: 38 }} />
+          </div>
+        ) : (
+          <InputGroup hasValidation>
+            <Form.Control
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max="100"
+              step="any"
+              value={commission}
+              onChange={(e) => setCommission(e.target.value)}
+              isInvalid={invalid}
+              required
+            />
+            <InputGroup.Text>%</InputGroup.Text>
+            <Form.Control.Feedback type="invalid">Enter a number from 0 to 100.</Form.Control.Feedback>
+          </InputGroup>
+        )}
+      </Form.Group>
 
-          <TextInput
-            type="number"
-            placeholder="Enter percentage (e.g., 25)"
-            value={commission}
-            onChange={(e) => setCommission(e.target.value)}
-          />
-
-          <button className="btn btn-primary mt-3" onClick={handleUpdate}>
-            Save Changes
-          </button>
-        </div>
-      )}
-    </div>
+      <div className="d-flex justify-content-end mt-3">
+        <button type="submit" className="btn btn-primary" disabled={loading || saving || invalid || commission === saved}>
+          {saving && <Spinner size="sm" className="me-2" aria-hidden="true" />}
+          Save changes
+        </button>
+      </div>
+    </Form>
   );
 };
 

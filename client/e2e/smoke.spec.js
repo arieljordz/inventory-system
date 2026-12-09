@@ -192,6 +192,13 @@ test.describe("orders, sales and price adjustments", () => {
     await dialog.getByRole("button", { name: "Import" }).click();
     expect((await req).postData()).toContain("LAZADA");
     await expect(dialog).toBeHidden();
+    // What happened to each order, problems first and filterable
+    const results = page.getByRole("dialog", { name: "Lazada order import" });
+    await expect(results).toContainText("LZ1003");
+    await results.getByRole("button", { name: /Product not found/ }).click();
+    await expect(results.locator("tbody tr")).toHaveCount(1);
+    await results.getByRole("button", { name: "Done" }).click();
+    await expect(results).toBeHidden();
   });
 
   test("adjust price previews and applies the change", async ({ page }) => {
@@ -237,5 +244,52 @@ test.describe("insights", () => {
     await expect(page.getByText("Restock product")).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe("admin", () => {
+  test("add a user sends the chosen role", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/users");
+    await expect(page.getByText("Maria Santos").filter({ visible: true }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Add user" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add user" });
+    await dialog.getByLabel("Full name").fill("Ana Cruz");
+    await dialog.getByLabel("Email").fill("ana@example.test");
+    await dialog.getByLabel("Password").fill("test-only-pass");
+    await dialog.getByLabel("Role").selectOption("user");
+    const req = page.waitForRequest((r) => r.method() === "POST" && r.url().includes("/api/users"));
+    await dialog.getByRole("button", { name: "Add user" }).click();
+    expect((await req).postDataJSON()).toMatchObject({ name: "Ana Cruz", role: "user", isVerified: true });
+    await expect(dialog).toBeHidden();
+  });
+
+  test("settings tabs are linkable and save changes", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/settings");
+    await expect(page.getByText("Daily").filter({ visible: true }).first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Feature flags" }).click();
+    await expect(page).toHaveURL(/tab=feature-flag/);
+    const flag = page.waitForRequest((r) => r.method() === "PUT" && r.url().includes("/feature-flags/lowStockAlerts"));
+    await page.getByRole("switch", { name: "Low-stock alerts" }).click({ force: true });
+    expect((await flag).postDataJSON()).toEqual({ enabled: true });
+
+    await page.goto("/settings?tab=commission");
+    const input = page.getByLabel("Commission");
+    await expect(input).toHaveValue("12");
+    await input.fill("15");
+    const save = page.waitForRequest((r) => r.method() === "PUT" && r.url().includes("/api/settings/commission"));
+    await page.getByRole("button", { name: "Save changes" }).click();
+    expect((await save).postDataJSON()).toEqual({ value: 0.15 });
+  });
+
+  test("order support finds an order to edit", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/settings?tab=support");
+    await page.getByLabel("Order number").fill("2612480000");
+    await page.getByRole("button", { name: "Find" }).click();
+    await page.getByRole("button", { name: "Edit order 2612480000" }).filter({ visible: true }).click();
+    await expect(page.getByLabel("Quantity")).toBeVisible();
   });
 });

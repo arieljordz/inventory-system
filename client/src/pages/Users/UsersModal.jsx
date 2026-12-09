@@ -1,137 +1,94 @@
-// src/pages/Users/UsersModal.jsx
-import React, { useMemo } from "react";
-import { Modal, Button, Form, Row, Col } from "react-bootstrap";
-import { TextInput, SelectInput } from "../../components/FormInputs";
+import React from "react";
+import { Modal, Button, Form, Row, Col, Spinner } from "react-bootstrap";
 import { UserRoleEnum } from "../../enums/enums";
 
-const UsersModal = ({
-  isOpen,
-  onClose,
-  form,
-  setForm,
-  onSubmit,
-  isEditMode,
-}) => {
-  const roleOptions = useMemo(
-    () =>
-      Object.entries(UserRoleEnum).map(([key, value]) => ({
-        label: key,
-        value: value,
-      })),
-    []
-  );
-  /** 🔹 Header style based on mode */
-  const headerClass = isEditMode
-    ? "bg-warning text-dark"
-    : "bg-success text-white";
-  const modalTitle = isEditMode ? "Edit User" : "Add User";
+const ROLES = Object.values(UserRoleEnum);
 
+const UsersModal = ({ show, onClose, form, setForm, onSubmit, isEditMode, saving }) => {
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setForm((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
+    setForm((prev) => ({ ...prev, [name]: type === "checkbox" ? checked : value }));
   };
 
   return (
-    <Modal show={isOpen} onHide={onClose} backdrop="static" size="lg">
+    <Modal show={show} onHide={onClose} backdrop="static" fullscreen="sm-down" centered aria-labelledby="user-title">
       <Form
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit();
         }}
       >
-        <Modal.Header closeButton className={headerClass}>
-          <Modal.Title>{modalTitle}</Modal.Title>
+        <Modal.Header closeButton={!saving}>
+          <Modal.Title as="h2" className="fs-5" id="user-title">
+            {isEditMode ? "Edit user" : "Add user"}
+          </Modal.Title>
         </Modal.Header>
 
         <Modal.Body>
-          <Row>
-            <Col md={6}>
-              <TextInput
-                label="Full Name"
-                name="name"
-                value={form.name}
-                onChange={handleChange}
-                placeholder="Enter full name"
-                required
-              />
-            </Col>
-            <Col md={6}>
-              <TextInput
-                label="Email"
+          <Row className="g-3">
+            <Form.Group as={Col} xs={12} controlId="user-name">
+              <Form.Label>Full name</Form.Label>
+              <Form.Control name="name" value={form.name || ""} onChange={handleChange} autoComplete="off" required autoFocus />
+            </Form.Group>
+            <Form.Group as={Col} xs={12} controlId="user-email">
+              <Form.Label>Email</Form.Label>
+              <Form.Control
                 name="email"
                 type="email"
-                value={form.email}
+                value={form.email || ""}
                 onChange={handleChange}
-                placeholder="Enter email"
+                autoComplete="off"
                 required
                 disabled={isEditMode}
               />
-            </Col>
-          </Row>
-
-          <Row>
-            <Col md={6}>
-              <TextInput
-                label="Profile Picture URL"
-                name="picture"
-                value={form.picture}
-                onChange={handleChange}
-                placeholder="Enter picture URL"
-                disabled={isEditMode}
-              />
-            </Col>
-            <Col md={6}>
-              <TextInput
-                label="Password"
-                name="password"
-                type="password"
-                value={form.password}
-                onChange={handleChange}
-                placeholder={
-                  isEditMode
-                    ? "Enter new password (optional)"
-                    : "Enter password"
-                }
-                required={!isEditMode}
-                disabled={isEditMode}
-              />
-            </Col>
-          </Row>
-
-          <Row>
-            <Col md={6}>
-              <SelectInput
-                label="Role"
-                name="role"
-                value={form.role}
-                onChange={handleChange}
-                options={roleOptions}
-                required
-              />
-            </Col>
-            <Col md={6} className="d-flex align-items-center mt-3">
+              {isEditMode && <Form.Text>Email can't be changed.</Form.Text>}
+            </Form.Group>
+            {!isEditMode && (
+              <Form.Group as={Col} xs={12} controlId="user-password">
+                <Form.Label>Password</Form.Label>
+                <Form.Control name="password" type="password" value={form.password || ""} onChange={handleChange} autoComplete="new-password" required />
+              </Form.Group>
+            )}
+            <Form.Group as={Col} xs={12} controlId="user-picture">
+              <Form.Label>
+                Profile picture URL <span className="text-body-secondary fw-normal">(optional)</span>
+              </Form.Label>
+              <Form.Control name="picture" type="url" value={form.picture || ""} onChange={handleChange} disabled={isEditMode} />
+            </Form.Group>
+            <Form.Group as={Col} sm={6} controlId="user-role">
+              <Form.Label>Role</Form.Label>
+              <Form.Select name="role" value={form.role || ""} onChange={handleChange} required>
+                <option value="" disabled>
+                  Choose a role
+                </option>
+                {ROLES.map((r) => (
+                  <option key={r} value={r} className="text-capitalize">
+                    {r.charAt(0).toUpperCase() + r.slice(1)}
+                  </option>
+                ))}
+              </Form.Select>
+            </Form.Group>
+            <Col sm={6} className="d-flex align-items-end">
               <Form.Check
-                type="checkbox"
-                id="isVerified"
+                type="switch"
+                id="user-verified"
                 name="isVerified"
-                checked={form.isVerified}
+                checked={!!form.isVerified}
                 onChange={handleChange}
-                label="Verified User"
+                label="Verified"
+                className="mb-2"
               />
             </Col>
           </Row>
         </Modal.Body>
 
         <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            <i className="fas fa-times-circle mr-1"></i> Cancel
+          <Button variant="outline-secondary" onClick={onClose} disabled={saving}>
+            Cancel
           </Button>
-          <Button type="submit" variant={isEditMode ? "warning" : "success"}>
-            <i className="fas fa-save mr-2"></i>
-            {isEditMode ? "Update" : "Save"}
+          <Button type="submit" variant="primary" disabled={saving}>
+            {saving && <Spinner size="sm" className="me-2" aria-hidden="true" />}
+            {isEditMode ? "Save changes" : "Add user"}
           </Button>
         </Modal.Footer>
       </Form>

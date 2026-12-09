@@ -8,7 +8,9 @@ import DataTable, { TableToolbar, TablePagination, useTableDensity } from "../..
 import { orderColumns } from "../../components/ui/OrderColumns";
 import { useOrdersData } from "../../hooks/useOrdersData";
 import { importOrdersByPlatform } from "../../services/orderService";
-import { showOrderImportResults } from "../../utils/importOrdersUtils";
+import ImportResultsDialog from "../../components/ui/ImportResultsDialog";
+import { orderImportRows } from "../../utils/importOrdersUtils";
+import { toProperCase } from "../../utils/commonUtils";
 
 const COLUMNS = orderColumns((o) => ({ name: o.productName, variant: o.productVariant }));
 
@@ -29,6 +31,7 @@ const OrderPage = () => {
   } = useOrdersData(10);
   const [density, setDensity] = useTableDensity();
   const [importOpen, setImportOpen] = useState(false);
+  const [results, setResults] = useState(null);
 
   const handleImport = async (file, platform) => {
     const formData = new FormData();
@@ -36,7 +39,9 @@ const OrderPage = () => {
     formData.append("file", file);
     try {
       const res = await importOrdersByPlatform(formData);
-      if (res.data?.details) showOrderImportResults(res.data.details, platform);
+      const rows = orderImportRows(res.data?.details);
+      if (rows.length) setResults({ title: `${toProperCase(platform)} order import`, rows });
+      else toast.success("Orders imported successfully!");
       fetchOrders();
       fetchOrderStats();
     } catch (err) {
@@ -106,6 +111,7 @@ const OrderPage = () => {
         description="Upload the order export from the platform. Orders already in the system are skipped."
         onImport={handleImport}
       />
+      <ImportResultsDialog results={results} onClose={() => setResults(null)} />
     </>
   );
 };

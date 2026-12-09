@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, Button, Form } from "react-bootstrap";
+import { LuInfo, LuTrash2 } from "react-icons/lu";
+import { Modal, Button, Form, Spinner } from "react-bootstrap";
 
 const CONFIRM_WORD = "DELETE";
 
@@ -24,12 +25,12 @@ const SettingsCleanupModal = ({ show, stage, criteriaText, collection, count, re
     if (canDelete) onConfirm();
   };
 
-  const header = {
-    confirm: { cls: "bg-danger text-white", icon: "fa-exclamation-triangle", title: "Confirm Data Cleanup" },
-    deleting: { cls: "bg-danger text-white", icon: "fa-spinner fa-spin", title: "Deleting Records…" },
-    done: { cls: "bg-success text-white", icon: "fa-check-circle", title: "Cleanup Completed" },
-    error: { cls: "bg-warning", icon: "fa-times-circle", title: "Cleanup Not Completed" },
-  }[stage] || {};
+  const title = {
+    confirm: "Delete these records?",
+    deleting: "Deleting records…",
+    done: "Cleanup completed",
+    error: "Cleanup not completed",
+  }[stage];
 
   return (
     <Modal
@@ -41,16 +42,15 @@ const SettingsCleanupModal = ({ show, stage, criteriaText, collection, count, re
       onEntered={() => inputRef.current?.focus()}
     >
       <Form onSubmit={handleSubmit}>
-        <Modal.Header closeButton={!deleting} className={header.cls}>
-          <Modal.Title>
-            <i className={`fas ${header.icon} me-2 mr-2`}></i>
-            {header.title}
+        <Modal.Header closeButton={!deleting}>
+          <Modal.Title as="h2" className="fs-5">
+            {title}
           </Modal.Title>
         </Modal.Header>
 
         <Modal.Body>
           {/* Summary is shown in every stage */}
-          <table className="table table-sm table-bordered mb-3">
+          <table className="table table-sm mb-3">
             <tbody>
               <tr>
                 <th style={{ width: 120 }}>Collection</th>
@@ -64,7 +64,7 @@ const SettingsCleanupModal = ({ show, stage, criteriaText, collection, count, re
               </tr>
               <tr>
                 <th>Records</th>
-                <td className="fw-bold font-weight-bold text-danger">{count?.toLocaleString()}</td>
+                <td className="fw-bold fw-bold text-danger">{count?.toLocaleString()}</td>
               </tr>
             </tbody>
           </table>
@@ -72,7 +72,7 @@ const SettingsCleanupModal = ({ show, stage, criteriaText, collection, count, re
           {stage === "confirm" && (
             <>
               <div className="alert alert-warning py-2 mb-3">
-                <i className="fas fa-info-circle me-1 mr-1"></i>
+                <LuInfo className="me-1" aria-hidden="true" />
                 This permanently deletes the records above and <strong>cannot be undone</strong>.
                 Consider taking a backup in <em>System Backups</em> first.
               </div>
@@ -95,7 +95,7 @@ const SettingsCleanupModal = ({ show, stage, criteriaText, collection, count, re
           {deleting && (
             <div className="text-center py-3">
               <div className="spinner-border text-danger mb-2" role="status"></div>
-              <p className="text-muted mb-0">
+              <p className="text-body-secondary mb-0">
                 Deleting in batches. Please keep this window open.
               </p>
             </div>
@@ -119,11 +119,11 @@ const SettingsCleanupModal = ({ show, stage, criteriaText, collection, count, re
         <Modal.Footer>
           {stage === "confirm" || deleting ? (
             <>
-              <Button variant="secondary" onClick={onClose} disabled={deleting}>
-                <i className="fas fa-times-circle me-1 mr-1"></i> Cancel
+              <Button variant="outline-secondary" onClick={onClose} disabled={deleting}>
+                Cancel
               </Button>
               <Button type="submit" variant="danger" disabled={!canDelete}>
-                <i className={`fas ${deleting ? "fa-spinner fa-spin" : "fa-trash-alt"} me-1 mr-1`}></i>
+                {deleting ? <Spinner size="sm" className="me-1" aria-hidden="true" /> : <LuTrash2 className="me-1" aria-hidden="true" />}
                 {deleting ? "Deleting…" : `Delete ${count?.toLocaleString()} Record(s)`}
               </Button>
             </>

@@ -9,6 +9,8 @@ import { orderColumns } from "../../components/ui/OrderColumns";
 import PaymentBadge from "../../components/PaymentBadge";
 import { formatAmount } from "../../utils/commonUtils";
 import { importHandlers } from "../../utils/importSalesUtils";
+import ImportResultsDialog from "../../components/ui/ImportResultsDialog";
+import { toProperCase } from "../../utils/commonUtils";
 import { useSalesData } from "../../hooks/useSalesData";
 
 const COLUMNS = [
@@ -46,6 +48,7 @@ const SalesPage = () => {
   } = useSalesData(10);
   const [density, setDensity] = useTableDensity();
   const [importType, setImportType] = useState(null);
+  const [results, setResults] = useState(null);
 
   const handleImport = async (file, platform) => {
     const handler = importHandlers[importType];
@@ -54,7 +57,9 @@ const SalesPage = () => {
     formData.append("file", file);
     try {
       const res = await handler.api(formData);
-      handler.showResults(res.data?.details, platform);
+      const rows = handler.toRows(res.data?.details);
+      if (rows.length) setResults({ title: `${toProperCase(platform)} ${IMPORTS[importType].noun} import`, rows });
+      else toast.success(handler.successMessage);
       fetchSales();
       fetchStats();
     } catch (err) {
@@ -129,6 +134,7 @@ const SalesPage = () => {
         description={IMPORTS[importType]?.description}
         onImport={handleImport}
       />
+      <ImportResultsDialog results={results} onClose={() => setResults(null)} />
     </>
   );
 };

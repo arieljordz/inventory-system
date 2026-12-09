@@ -1,16 +1,10 @@
 import React from "react";
 
-const VerifiedBadge = ({ status }) => {
-  const verifiedStatus = status === true ? "Verified" : "Unverified";
-
-  const statusConfig = {
-    Verified: { label: "Verified", color: "success" },
-    Unverified: { label: "Unverified", color: "danger" },
-  };
-
-  const { label, color } = statusConfig[verifiedStatus];
-
-  return <span className={`badge badge-pill badge-${color}`}>{label}</span>;
-};
+const VerifiedBadge = ({ status }) =>
+  status === true ? (
+    <span className="badge rounded-pill status-badge bg-success-subtle text-success-emphasis">Verified</span>
+  ) : (
+    <span className="badge rounded-pill status-badge bg-warning-subtle text-warning-emphasis">Unverified</span>
+  );
 
 export default VerifiedBadge;

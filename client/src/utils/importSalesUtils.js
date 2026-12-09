@@ -1,228 +1,32 @@
-import Swal from "sweetalert2";
-import { toast } from "react-toastify";
-import { toProperCase } from "./commonUtils";
-import {
-  importSalesByPlatform,
-  importReturnsByPlatform,
-} from "../services/salesService";
+// Sales and returns imports: which API to call and how to turn the server's
+// details into rows for ImportResultsDialog ({ id, reason, tone }).
+import { importSalesByPlatform, importReturnsByPlatform } from "../services/salesService";
 
-// Copy button builder
-const buildCopyButton = (platformOrderId) => {
-  return `
-    <button 
-      class="copy-btn" 
-      data-order-id="${platformOrderId}"
-      title="Copy Order ID"
-      style="margin-left:6px; background:none; border:none; cursor:pointer; font-size:14px; color:#3886fcff;">
-      <i class="fa fa-copy"></i>
-    </button>
-  `;
-};
+const rows = (list, tone, fallback) => (list || []).map((item) => ({ id: item.platformOrderId, reason: item.reason || fallback, tone }));
 
-// Build a single Sales row for the result table
-const buildSalesRow = (idx, item, type = "paid") => {
-  let remarks = "";
-  let color = "orange";
+export const salesImportRows = (details) => [
+  ...rows(details?.updated, "success", "Marked as paid"),
+  ...rows(details?.alreadyPaid, "info", "Order already marked as paid"),
+  ...rows(details?.notFound, "danger", "Order not found"),
+];
 
-  if (type === "paid") {
-    remarks = item.reason;
-    color = "green";
-  } else {
-    switch (item.reason) {
-      case "Order not found":
-        remarks = item.reason;
-        color = "red";
-        break;
-      case "Order already marked as paid":
-        remarks = item.reason;
-        color = "blue";
-        break;
-      default:
-        remarks = item.reason || "Skipped";
-    }
-  }
+export const returnImportRows = (details) => [
+  ...rows(details?.updated, "success", "Marked as returned"),
+  ...rows(details?.alreadyReturned, "info", "Order already marked as returned"),
+  ...rows(details?.notFound, "danger", "Order not found"),
+  ...rows(details?.skipped, "warning", "Skipped"),
+  ...rows(details?.failedRestocks, "warning", "Restock failed"),
+];
 
-  return `
-    <tr>
-      <td style="padding:6px; border:1px solid #ccc; text-align:center;">${
-        idx + 1
-      }</td>
-      <td style="padding:6px; border:1px solid #ccc;">
-        ${item.platformOrderId}
-        ${buildCopyButton(item.platformOrderId)}
-      </td>
-      <td style="padding:6px; border:1px solid #ccc; color:${color}">${remarks}</td>
-    </tr>
-  `;
-};
-
-// Build a single Returns row for the result table
-const buildReturnsRow = (idx, item, type = "returned") => {
-  let remarks = "";
-  let color = "orange";
-
-  if (type === "returned") {
-    remarks = item.reason;
-    color = "green";
-  } else {
-    switch (item.reason) {
-      case "Order not found":
-        remarks = item.reason;
-        color = "red";
-        break;
-      case "Order already marked as returned":
-        remarks = item.reason;
-        color = "blue";
-        break;
-      default:
-        remarks = item.reason || "Skipped";
-    }
-  }
-
-  return `
-    <tr>
-      <td style="padding:6px; border:1px solid #ccc; text-align:center;">${
-        idx + 1
-      }</td>
-      <td style="padding:6px; border:1px solid #ccc;">
-        ${item.platformOrderId}
-        ${buildCopyButton(item.platformOrderId)}
-      </td>
-      <td style="padding:6px; border:1px solid #ccc; color:${color}">${remarks}</td>
-    </tr>
-  `;
-};
-
-// Show import results
-const showImportResults = (rows, title, successMessage) => {
-  // console.log("rows:", rows);
-  if (rows.length > 0) {
-    Swal.fire({
-      title,
-      html: `
-        <div style="max-height:300px; overflow:auto; text-align:left">
-          <table style="border-collapse: collapse; width:100%; font-size:14px;">
-            <thead>
-              <tr>
-                <th style="padding:6px; border:1px solid #ebf3ffff; background:#3886fcff; text-align:center; color:white;">#</th>
-                <th style="padding:6px; border:1px solid #ebf3ffff; background:#3886fcff; color:white; width:250px;">Order ID</th>
-                <th style="padding:6px; border:1px solid #ebf3ffff; background:#3886fcff; color:white;">Remarks</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.join("")}
-            </tbody>
-          </table>
-        </div>
-      `,
-      width: "40em",
-      allowOutsideClick: false,
-      allowEscapeKey: false,
-      didOpen: () => {
-        document.querySelectorAll(".copy-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const orderId = btn.getAttribute("data-order-id");
-            navigator.clipboard.writeText(orderId).then(() => {
-              // highlight by changing color
-              const originalColor = btn.style.color;
-              btn.style.color = "green";
-
-              // revert back after 2 seconds
-              setTimeout(() => {
-                btn.style.color = originalColor;
-              }, 2000);
-            });
-          });
-        });
-      },
-    });
-  } else {
-    toast.success(successMessage);
-  }
-};
-
-// Show Sales Import Results
-export const showSalesImportResults = (details, platform) => {
-  const rows = [];
-
-  if (details?.updated?.length) {
-    details.updated.forEach((item, idx) => {
-      rows.push(buildSalesRow(idx, item, "paid"));
-    });
-  }
-
-  if (details?.alreadyPaid?.length) {
-    details.alreadyPaid.forEach((item, idx) => {
-      rows.push(buildSalesRow(idx, item, "alreadyPaid"));
-    });
-  }
-
-  if (details?.notFound?.length) {
-    details.notFound.forEach((item, idx) => {
-      rows.push(buildSalesRow(idx, item, "unpaid"));
-    });
-  }
-
-  showImportResults(
-    rows,
-    `${toProperCase(platform)} Import Results`,
-    "Sales imported successfully!"
-  );
-};
-
-// Show Returned Import Results
-export const showReturnImportResults = (details, platform) => {
-  const rows = [];
-  // console.log("details:", details);
-
-  if (details?.updated?.length) {
-    details.updated.forEach((item, idx) => {
-      rows.push(buildReturnsRow(idx, item, "returned"));
-    });
-  }
-
-  if (details?.alreadyReturned?.length) {
-    details.alreadyReturned.forEach((item, idx) => {
-      rows.push(buildReturnsRow(idx, item, "alreadyReturned"));
-    });
-  }
-
-  if (details?.notFound?.length) {
-    details.notFound.forEach((item, idx) => {
-      rows.push(buildReturnsRow(idx, item, "notFound"));
-    });
-  }
-
-  if (details?.skipped?.length) {
-    details.skipped.forEach((item, idx) => {
-      rows.push(buildReturnsRow(idx, item, "skipped"));
-    });
-  }
-
-  if (details?.failedRestocks?.length) {
-    details.failedRestocks.forEach((item, idx) => {
-      rows.push(buildReturnsRow(idx, item, "failed restock"));
-    });
-  }
-
-  showImportResults(
-    rows,
-    `${toProperCase(platform)} Import Results`,
-    "Returned Orders imported successfully!"
-  );
-};
-
-// Import Handlers
 export const importHandlers = {
   sales: {
     api: importSalesByPlatform,
-    showResults: showSalesImportResults,
+    toRows: salesImportRows,
     successMessage: "Sales imported successfully!",
   },
   returned: {
     api: importReturnsByPlatform,
-    showResults: showReturnImportResults,
-    successMessage: "Returned Orders imported successfully!",
+    toRows: returnImportRows,
+    successMessage: "Returned orders imported successfully!",
   },
-  // 👉 add more later if needed
 };

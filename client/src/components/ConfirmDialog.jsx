@@ -6,7 +6,7 @@ const ConfirmContext = createContext(null);
 /**
  * Provides `confirm(options)`, which opens a dialog and resolves to true
  * (confirmed) or false. Options: title, message, confirmLabel, cancelLabel,
- * variant ("primary" | "danger" ...), and optionally
+ * (null hides the cancel button), variant ("primary" | "danger" ...), and optionally
  * requireText: { label, placeholder, validate(value) -> error string | null }
  * to make the user type something (e.g. a verification code) first.
  */
@@ -80,9 +80,11 @@ export const ConfirmProvider = ({ children }) => {
             </Modal.Body>
           )}
           <Modal.Footer>
-            <Button variant="outline-secondary" onClick={() => close(false)}>
-              {options?.cancelLabel ?? "Cancel"}
-            </Button>
+            {options?.cancelLabel !== null && (
+              <Button variant="outline-secondary" onClick={() => close(false)}>
+                {options?.cancelLabel ?? "Cancel"}
+              </Button>
+            )}
             <Button
               type="submit"
               variant={options?.variant ?? "primary"}

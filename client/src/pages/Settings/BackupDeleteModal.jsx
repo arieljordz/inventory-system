@@ -1,21 +1,22 @@
 import React from "react";
-import { Modal, Button } from "react-bootstrap";
+import { LuTrash2 } from "react-icons/lu";
+import { Modal, Button, Spinner } from "react-bootstrap";
 import { formatDate, formatSize } from "./backupHelpers";
 
 const BackupDeleteModal = ({ backup, deleting, onConfirm, onClose }) => {
   if (!backup) return null;
   return (
     <Modal show onHide={deleting ? undefined : onClose} backdrop="static" keyboard={!deleting} centered>
-      <Modal.Header closeButton={!deleting} className="bg-danger text-white">
-        <Modal.Title as="h5">
-          <i className="fas fa-trash-alt mr-2 me-2"></i>Delete Backup?
+      <Modal.Header closeButton={!deleting}>
+        <Modal.Title as="h2" className="fs-5">
+          Delete this backup?
         </Modal.Title>
       </Modal.Header>
       <Modal.Body>
         <p className="mb-2">
           <strong>{formatDate(backup.createdAt)}</strong>
         </p>
-        <p className="text-muted small mb-3">
+        <p className="text-body-secondary small mb-3">
           {backup.collections.length} collection(s) · {formatSize(backup.sizeBytes)}
         </p>
         <div className="alert alert-warning py-2 small mb-0">
@@ -23,11 +24,11 @@ const BackupDeleteModal = ({ backup, deleting, onConfirm, onClose }) => {
         </div>
       </Modal.Body>
       <Modal.Footer>
-        <Button variant="secondary" onClick={onClose} disabled={deleting}>
+        <Button variant="outline-secondary" onClick={onClose} disabled={deleting}>
           Cancel
         </Button>
         <Button variant="danger" onClick={onConfirm} disabled={deleting}>
-          <i className={`fas ${deleting ? "fa-spinner fa-spin" : "fa-trash-alt"} mr-1 me-1`}></i>
+          {deleting ? <Spinner size="sm" className="me-1" aria-hidden="true" /> : <LuTrash2 className="me-1" aria-hidden="true" />}
           {deleting ? "Deleting…" : "Delete"}
         </Button>
       </Modal.Footer>

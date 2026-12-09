@@ -1,104 +1,84 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
-import { useSpinner } from "../../context/SpinnerContext";
-import {
-  getFeatureFlags,
-  updateFeatureFlag,
-} from "../../services/settingsService";
+import { LuFlag } from "react-icons/lu";
+import { getFeatureFlags, updateFeatureFlag } from "../../services/settingsService";
 
 const SettingsFlags = () => {
-  const { showSpinner, hideSpinner } = useSpinner();
   const [flags, setFlags] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [pending, setPending] = useState(null); // key being saved
 
-  // Fetch feature flags
   useEffect(() => {
-    const fetchFlags = async () => {
-      try {
-        setLoading(true);
-        const res = await getFeatureFlags();
-        setFlags(res.data || []);
-      } catch (error) {
+    getFeatureFlags()
+      .then((res) => setFlags(res.data || []))
+      .catch((error) => {
         console.error("Failed to load feature flags", error);
         toast.error("Failed to load feature flags");
-      } finally {
-        setLoading(false);
-      }
-    };
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
-    fetchFlags();
-  }, [showSpinner, hideSpinner]);
-
-  // Handle toggle
   const handleToggle = async (key, currentValue) => {
+    const newValue = !currentValue;
     try {
-      showSpinner();
-      const newValue = !currentValue;
-
+      setPending(key);
       await updateFeatureFlag(key, newValue);
-
-      // Update UI optimistically
-      setFlags((prevFlags) =>
-        prevFlags.map((flag) =>
-          flag.key === key ? { ...flag, enabled: newValue } : flag
-        )
-      );
-
-      toast.success(`Feature flag '${key}' updated successfully`);
+      setFlags((prev) => prev.map((f) => (f.key === key ? { ...f, enabled: newValue } : f)));
+      toast.success(`${newValue ? "Turned on" : "Turned off"} ${key}`);
     } catch (error) {
       console.error("Failed to update feature flag", error);
       toast.error("Failed to update feature flag");
     } finally {
-      hideSpinner();
+      setPending(null);
     }
   };
 
   return (
-    <div className="container mt-3">
-      <h4 className="mb-3">⚙️ Feature Flags</h4>
+    <section className="card" aria-labelledby="flags-title">
+      <div className="card-body pb-2">
+        <h2 id="flags-title" className="fs-6 fw-semibold mb-1">
+          Feature flags
+        </h2>
+        <p className="small text-body-secondary mb-0">Turn features on or off for everyone. Changes apply right away.</p>
+      </div>
 
       {loading ? (
-        <p>Loading flags...</p>
-      ) : flags.length === 0 ? (
-        <div className="alert alert-info">No feature flags found</div>
-      ) : (
-        <div className="card shadow-sm">
-          <div className="card-body p-0">
-            <table className="table table-striped table-hover mb-0">
-              <thead className="table-light">
-                <tr>
-                  <th style={{ width: "40%" }}>Feature</th>
-                  <th style={{ width: "40%" }}>Description</th>
-                  <th className="text-center" style={{ width: "20%" }}>
-                    Enabled
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {flags.map(({ key, name, description, enabled }) => (
-                  <tr key={key}>
-                    <td>{name || key}</td>
-                    <td className="text-muted">
-                      {description || "No description"}
-                    </td>
-                    <td className="text-center">
-                      <div className="form-check form-switch d-flex justify-content-center">
-                        <input
-                          className="form-check-input"
-                          type="checkbox"
-                          checked={enabled}
-                          onChange={() => handleToggle(key, enabled)}
-                        />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <div className="placeholder-glow p-3">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="placeholder col-12 rounded mb-2" style={{ height: 44 }} />
+          ))}
         </div>
+      ) : flags.length === 0 ? (
+        <div className="dt-empty">
+          <LuFlag aria-hidden="true" />
+          <strong>No feature flags</strong>
+        </div>
+      ) : (
+        <ul className="list-group list-group-flush">
+          {flags.map(({ key, name, description, enabled }) => (
+            <li key={key} className="list-group-item d-flex align-items-center gap-3 py-3">
+              <div className="min-w-0 me-auto">
+                <label htmlFor={`flag-${key}`} className="fw-semibold d-block mb-0">
+                  {name || key}
+                </label>
+                <span className="small text-body-secondary">{description || "No description"}</span>
+              </div>
+              <div className="form-check form-switch m-0 fs-5">
+                <input
+                  id={`flag-${key}`}
+                  className="form-check-input m-0"
+                  type="checkbox"
+                  role="switch"
+                  checked={!!enabled}
+                  disabled={pending === key}
+                  onChange={() => handleToggle(key, enabled)}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </section>
   );
 };
 

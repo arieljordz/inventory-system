@@ -1,65 +1,64 @@
-import React from "react";
+import React, { useState } from "react";
 import { Modal, Button } from "react-bootstrap";
 import { formatDateString } from "../utils/commonUtils";
+import VerifiedBadge from "./VerifiedBadge";
+
+const initials = (name = "") =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("") || "?";
 
 const ProfileModal = ({ user, show, onClose }) => {
+  const [broken, setBroken] = useState(false);
   if (!user) return null;
 
   return (
-    <Modal show={show} onHide={onClose} backdrop="static" size="md" centered>
-      {/* Header */}
-      <Modal.Header closeButton className="bg-primary text-white">
-        <Modal.Title>
-          <i className="fas fa-user-circle mr-2"></i> User Profile
+    <Modal show={show} onHide={onClose} centered aria-labelledby="profile-title">
+      <Modal.Header closeButton>
+        <Modal.Title as="h2" className="fs-5" id="profile-title">
+          Your profile
         </Modal.Title>
       </Modal.Header>
 
-      {/* Body */}
       <Modal.Body>
-        <div className="text-center mb-3">
-          {/* Avatar */}
-          <img
-            className="profile-user-img img-fluid img-circle"
-            src={user.picture || "/images/default-avatar.png"}
-            alt="User profile"
-            style={{ width: "100px", height: "100px", objectFit: "cover" }}
-          />
-        </div>
-
-        {/* Name & Email */}
-        <h4 className="text-center">{user.name}</h4>
-        <p className="text-muted text-center mb-2">{user.email}</p>
-
-        {/* Verification Badge */}
-        <div className="text-center mb-3">
-          {user.isVerified ? (
-            <span className="badge badge-success">
-              <i className="fas fa-check-circle mr-1"></i> Verified
-            </span>
+        <div className="d-flex align-items-center gap-3 mb-4">
+          {user.picture && !broken ? (
+            <img src={user.picture} alt="" className="user-avatar user-avatar-lg" onError={() => setBroken(true)} />
           ) : (
-            <span className="badge badge-danger">
-              <i className="fas fa-exclamation-circle mr-1"></i> Not Verified
+            <span className="user-avatar user-avatar-lg" aria-hidden="true">
+              {initials(user.name)}
             </span>
           )}
+          <div className="min-w-0">
+            <div className="fs-5 fw-semibold text-truncate">{user.name}</div>
+            <div className="text-body-secondary text-truncate">{user.email}</div>
+            <div className="d-flex gap-2 mt-1">
+              <VerifiedBadge status={user.isVerified} />
+              {user.role && (
+                <span className="badge rounded-pill status-badge bg-primary-subtle text-primary-emphasis text-capitalize">{user.role}</span>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Info list */}
-        <div className="mb-3">
-          <div className="d-flex justify-content-between py-2 border-bottom">
-            <strong>Joined</strong>
-            <span>{formatDateString(user?.createdAt)}</span>
+        <dl className="detail-grid">
+          <div>
+            <dt>Joined</dt>
+            <dd>{formatDateString(user.createdAt)}</dd>
           </div>
-          <div className="d-flex justify-content-between py-2 border-bottom">
-            <strong>Last Updated</strong>
-            <span>{formatDateString(user?.updatedAt)}</span>
+          <div>
+            <dt>Last updated</dt>
+            <dd>{formatDateString(user.updatedAt)}</dd>
           </div>
-        </div>
+        </dl>
       </Modal.Body>
 
-      {/* Footer */}
       <Modal.Footer>
-        <Button variant="secondary" onClick={onClose}>
-          <i className="fas fa-times mr-1"></i> Close
+        <Button variant="outline-secondary" onClick={onClose}>
+          Close
         </Button>
       </Modal.Footer>
     </Modal>

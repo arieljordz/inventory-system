@@ -1,10 +1,12 @@
 import React from "react";
+import { Spinner } from "react-bootstrap";
+import { LuCircle, LuCircleCheck, LuCircleX, LuFileArchive, LuInfo, LuX } from "react-icons/lu";
 
-const STATUS_ICONS = {
-  pending: "far fa-circle text-muted",
-  running: "fas fa-spinner fa-spin text-primary",
-  done: "fas fa-check-circle text-success",
-  failed: "fas fa-times-circle text-danger",
+const StatusIcon = ({ status }) => {
+  if (status === "running") return <Spinner size="sm" variant="primary" className="me-2" aria-hidden="true" />;
+  if (status === "done") return <LuCircleCheck className="text-success me-2" aria-hidden="true" />;
+  if (status === "failed") return <LuCircleX className="text-danger me-2" aria-hidden="true" />;
+  return <LuCircle className="text-body-secondary me-2" aria-hidden="true" />;
 };
 
 const formatSize = (bytes = 0) => {
@@ -53,37 +55,36 @@ const BackupProgress = ({ job, downloading, onDownloadAll, onDismiss }) => {
   const current = job.collections.find((c) => c.status === "running");
 
   const barClass = failed ? "bg-danger" : completed ? "bg-success" : "bg-primary progress-bar-striped progress-bar-animated";
-  const cardClass = failed ? "card-danger" : completed ? "card-success" : "card-primary";
-
+  
   return (
-    <div className={`card card-outline ${cardClass} h-100 mb-0`}>
+    <div className="card h-100 mb-0">
       <div className="card-header d-flex flex-wrap align-items-center">
-        <h3 className="card-title mb-0 mr-2">
-          {running && <i className="fas fa-spinner fa-spin text-primary mr-2"></i>}
-          {completed && <i className="fas fa-check-circle text-success mr-2"></i>}
-          {failed && <i className="fas fa-times-circle text-danger mr-2"></i>}
+        <h2 className="fs-6 fw-semibold mb-0 me-2">
+          {running && <Spinner size="sm" variant="primary" className="me-2" aria-hidden="true" />}
+          {completed && <LuCircleCheck className="text-success me-2" aria-hidden="true" />}
+          {failed && <LuCircleX className="text-danger me-2" aria-hidden="true" />}
           {running ? "Backup in progress" : completed ? "Backup completed" : "Backup failed"}
-          {job.type !== "manual" && <span className="badge badge-info ml-2">{job.type}</span>}
-        </h3>
-        <div className="ml-auto">
+          {job.type !== "manual" && <span className="badge text-bg-info ms-2">{job.type}</span>}
+        </h2>
+        <div className="ms-auto">
           {completed && onDownloadAll && (
             <button
-              className="btn btn-sm btn-success mr-1"
+              className="btn btn-sm btn-primary me-1"
               onClick={onDownloadAll}
               disabled={downloading !== undefined}
               title="Download every file in one .zip folder"
             >
-              <i className={`fas ${downloading !== undefined ? "fa-spinner fa-spin" : "fa-file-archive"} mr-1`}></i>
+              {downloading !== undefined ? <Spinner size="sm" className="me-1" aria-hidden="true" /> : <LuFileArchive className="me-1" aria-hidden="true" />}
               {downloading !== undefined
                 ? downloading
                   ? `Downloading ${formatSize(downloading)}`
                   : "Preparing…"
-                : "Download All (.zip)"}
+                : "Download all (.zip)"}
             </button>
           )}
           {!running && onDismiss && (
-            <button className="btn btn-sm btn-tool" onClick={onDismiss} title="Dismiss">
-              <i className="fas fa-times"></i>
+            <button className="btn btn-sm btn-link text-body-secondary" onClick={onDismiss} title="Dismiss">
+              <LuX aria-label="Dismiss" />
             </button>
           )}
         </div>
@@ -118,22 +119,22 @@ const BackupProgress = ({ job, downloading, onDownloadAll, onDismiss }) => {
 
         <div className="row text-center small mb-3">
           <div className="col-6 col-md-3">
-            <div className="text-muted">Documents</div>
+            <div className="text-body-secondary">Documents</div>
             <strong>
               {job.processedDocuments.toLocaleString()}
-              <span className="text-muted font-weight-normal"> / {job.totalDocuments.toLocaleString()}</span>
+              <span className="text-body-secondary fw-normal"> / {job.totalDocuments.toLocaleString()}</span>
             </strong>
           </div>
           <div className="col-6 col-md-3">
-            <div className="text-muted">Written</div>
+            <div className="text-body-secondary">Written</div>
             <strong>{formatSize(job.bytesWritten)}</strong>
           </div>
           <div className="col-6 col-md-3">
-            <div className="text-muted">Elapsed</div>
+            <div className="text-body-secondary">Elapsed</div>
             <strong>{formatDuration(elapsed)}</strong>
           </div>
           <div className="col-6 col-md-3">
-            <div className="text-muted">{running ? "Remaining" : "Finished"}</div>
+            <div className="text-body-secondary">{running ? "Remaining" : "Finished"}</div>
             <strong>
               {running
                 ? remaining != null
@@ -148,8 +149,8 @@ const BackupProgress = ({ job, downloading, onDownloadAll, onDismiss }) => {
 
         {failed && <div className="alert alert-danger py-2">{job.error || "Backup failed"}. No backup was saved.</div>}
         {running && (
-          <p className="small text-muted mb-2">
-            <i className="fas fa-info-circle mr-1"></i>
+          <p className="small text-body-secondary mb-2">
+            <LuInfo className="me-1" aria-hidden="true" />
             The backup runs on the server. You can leave this page and come back to check on it.
           </p>
         )}
@@ -159,18 +160,18 @@ const BackupProgress = ({ job, downloading, onDownloadAll, onDismiss }) => {
           {job.collections.map((c) => (
             <li key={c.collection} className="list-group-item py-2">
               <div className="d-flex justify-content-between align-items-center">
-                <span className="text-adaptive">
-                  <i className={`${STATUS_ICONS[c.status] || STATUS_ICONS.pending} mr-2`}></i>
+                <span>
+                  <StatusIcon status={c.status} />
                   {c.collection}
                 </span>
-                <small className="text-muted">
+                <small className="text-body-secondary">
                   {c.status === "pending"
                     ? `~${c.total.toLocaleString()} docs`
                     : `${c.done.toLocaleString()}${c.status === "done" ? "" : ` / ~${c.total.toLocaleString()}`} docs`}
                 </small>
               </div>
               {c.status === "running" && (
-                <div className="progress progress-xxs mt-1" style={{ height: 4 }}>
+                <div className="progress mt-1" style={{ height: 4 }}>
                   <div className="progress-bar bg-primary" style={{ width: `${collectionPercent(c)}%` }}></div>
                 </div>
               )}

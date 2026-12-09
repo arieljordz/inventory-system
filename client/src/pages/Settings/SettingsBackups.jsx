@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { LuCloudDownload } from "react-icons/lu";
 import { toast } from "react-toastify";
 import BackupCreateCard from "./BackupCreateCard";
 import BackupProgress from "./BackupProgress";
@@ -134,7 +135,11 @@ const SettingsBackups = () => {
     } catch (err) {
       toast.error(await blobErrorMessage(err, "Download failed"));
     } finally {
-      setDownloading(({ [folder]: _, ...rest }) => rest);
+      setDownloading((d) => {
+        const rest = { ...d };
+        delete rest[folder];
+        return rest;
+      });
     }
   };
 
@@ -217,8 +222,8 @@ const SettingsBackups = () => {
             />
           ) : (
             <div className="card h-100 mb-0">
-              <div className="card-body d-flex flex-column align-items-center justify-content-center text-center text-muted py-5">
-                <i className="fas fa-cloud-download-alt fa-3x mb-3"></i>
+              <div className="card-body d-flex flex-column align-items-center justify-content-center text-center text-body-secondary py-5">
+                <LuCloudDownload className="fs-1 mb-3" aria-hidden="true" />
                 <h6 className="text-body">No backup running</h6>
                 <p className="small mb-0" style={{ maxWidth: 320 }}>
                   Start a backup to follow its progress here. A full backup also runs automatically every day

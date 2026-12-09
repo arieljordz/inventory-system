@@ -1,156 +1,132 @@
-// src/pages/ItemInventory/UsersPage.jsx
-import React, { useState, useEffect } from "react";
-import { toast } from "react-toastify";
-import Navpath from "../../components/Navpath";
-import SearchBar from "../../components/SearchBar";
-import PaginationControls from "../../components/PaginationControls";
-import UsersTable from "./UsersTable";
-import UsersModal from "./UsersModal";
+import React, { useState } from "react";
+import { LuUserPlus, LuPencil, LuTrash2 } from "react-icons/lu";
+import PageHeader from "../../components/ui/PageHeader";
+import DataTable, { TableToolbar, TablePagination, useTableDensity } from "../../components/ui/DataTable";
+import RowMenu from "../../components/ui/RowMenu";
+import VerifiedBadge from "../../components/VerifiedBadge";
 import { useUsers } from "../../hooks/useUsers";
+import { useConfirmDelete } from "../../hooks/useConfirmDelete";
+import UsersModal from "./UsersModal";
+
+const EMPTY_USER = { name: "", email: "", picture: "", password: "", isVerified: true, role: "" };
+
+const initials = (name = "") =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("") || "?";
+
+const Avatar = ({ user }) => {
+  const [broken, setBroken] = useState(false);
+  return user.picture && !broken ? (
+    <img src={user.picture} alt="" className="user-avatar" onError={() => setBroken(true)} />
+  ) : (
+    <span className="user-avatar" aria-hidden="true">
+      {initials(user.name)}
+    </span>
+  );
+};
+
+const COLUMNS = [
+  {
+    key: "name",
+    header: "User",
+    card: "title",
+    render: (u) => (
+      <div className="d-flex align-items-center gap-2 min-w-0">
+        <Avatar user={u} />
+        <div className="min-w-0">
+          <div className="fw-semibold text-truncate">{u.name || "—"}</div>
+          <div className="small text-body-secondary text-truncate">{u.email}</div>
+        </div>
+      </div>
+    ),
+  },
+  {
+    key: "role",
+    header: "Role",
+    card: "badge",
+    render: (u) => (
+      <span
+        className={`badge rounded-pill status-badge text-capitalize ${
+          u.role === "admin" ? "bg-primary-subtle text-primary-emphasis" : "bg-secondary-subtle text-secondary-emphasis"
+        }`}
+      >
+        {u.role || "—"}
+      </span>
+    ),
+  },
+  { key: "isVerified", header: "Status", card: "field", render: (u) => <VerifiedBadge status={u.isVerified} /> },
+];
 
 const UsersPage = () => {
-  const {
-    users,
-    pagination,
-    loading,
-    error,
-    handlePageChange,
-    handleSearch,
-    fetchUsers,
-    addUser,
-    editUser,
-    removeUser,
-  } = useUsers({ page: 1, limit: 10 });
+  const u = useUsers(10);
+  const confirmDelete = useConfirmDelete();
+  const [density, setDensity] = useTableDensity();
+  const [editing, setEditing] = useState(null); // null | { form, isEdit }
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const [itemsPerPage, setItemsPerPage] = useState(5);
-  const [currentPage, setCurrentPage] = useState(1);
+  const openCreate = () => setEditing({ form: { ...EMPTY_USER }, isEdit: false });
+  // Edit sends the user as loaded (no empty password field)
+  const openEdit = (user) => setEditing({ form: { ...user }, isEdit: true });
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [form, setForm] = useState({
-    name: "",
-    email: "",
-    picture: "",
-    password: "",
-    isVerified: true,
-    role:"",
-  });
-
-  const openCreate = () => {
-    setIsEditMode(false);
-    setForm({
-      name: "",
-      email: "",
-      picture: "",
-      password: "",
-      isVerified: true,
-      role:"",
-    });
-    setIsModalOpen(true);
+  const handleSubmit = async () => {
+    if (await u.saveUser(editing.form, editing.isEdit)) setEditing(null);
   };
-
-  const openEdit = (user) => {
-    setIsEditMode(true);
-    setForm(user);
-    setIsModalOpen(true);
-  };
-
-  const closeModal = () => setIsModalOpen(false);
-
-  const handleDelete = async (userId) => {
-    try {
-      await removeUser(userId);
-      fetchUsers();
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to delete user");
-    }
-  };
-
-  const handleSubmit = async (e) => {
-    try {
-      if (isEditMode) {
-        await editUser(form._id, form);
-        toast.success("User updated successfully.");
-      } else {
-        await addUser(form);
-        toast.success("User created successfully.");
-      }
-      closeModal();
-      fetchUsers();
-    } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to save user");
-    }
-  };
-
-  useEffect(() => {
-    handlePageChange(currentPage);
-  }, [currentPage, itemsPerPage]);
-
-  useEffect(() => {
-    if (error) toast.error(error);
-  }, [error]);
 
   return (
     <>
-      <Navpath levelOne="User Management" levelTwo="Home" levelThree="Users" />
+      <PageHeader
+        title="Users"
+        section="Admin"
+        actions={
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
+            <LuUserPlus className="me-1" aria-hidden="true" /> Add user
+          </button>
+        }
+      />
 
-      <section className="content">
-        <div className="container-fluid">
-          {/* Add User Button */}
-          <div className="mb-3">
-            <button
-              className="btn btn-primary"
-              onClick={openCreate}
-              disabled={loading}
-            >
-              <i className="fas fa-plus mr-1"></i> Add User
-            </button>
-          </div>
+      <div className="card dt-card-wrap">
+        <TableToolbar search={u.search} onSearch={u.setSearch} placeholder="Search by name or email" density={density} onDensity={setDensity} />
+        <DataTable
+          caption="Users"
+          columns={COLUMNS}
+          rows={u.users}
+          loading={u.loading}
+          density={density}
+          emptyTitle="No users found"
+          emptyHint={u.search ? "Try a different search." : "Add a user to give them access."}
+          actions={(user) => (
+            <>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary"
+                onClick={() => openEdit(user)}
+                aria-label={`Edit ${user.name || user.email}`}
+              >
+                <LuPencil aria-hidden="true" />
+                <span className="d-none d-lg-inline ms-1">Edit</span>
+              </button>
+              <RowMenu
+                label={`More actions for ${user.name || user.email}`}
+                items={[{ label: "Delete", icon: LuTrash2, onClick: () => u.removeUser(user, confirmDelete), danger: true }]}
+              />
+            </>
+          )}
+        />
+        <TablePagination page={u.page} pageSize={u.limit} total={u.total} onPage={u.setPage} onPageSize={u.setLimit} disabled={u.loading} />
+      </div>
 
-          {/* Search */}
-          <SearchBar
-            searchTerm={searchTerm}
-            onSearchChange={(val) => {
-              setSearchTerm(val);
-              handleSearch(val);
-            }}
-            itemsPerPage={itemsPerPage}
-            onItemsPerPageChange={(val) => {
-              setItemsPerPage(val);
-              setCurrentPage(1);
-            }}
-            disabled={loading}
-          />
-
-          {/* Table */}
-          <UsersTable
-            users={users}
-            onEdit={openEdit}
-            onDelete={handleDelete}
-            loading={loading}
-          />
-
-          {/* Pagination */}
-          <PaginationControls
-            currentPage={pagination.page}
-            totalItems={pagination.total}
-            itemsPerPage={pagination.limit}
-            onPageChange={setCurrentPage}
-            disabled={loading}
-          />
-
-          {/* User Modal */}
-          <UsersModal
-            isOpen={isModalOpen}
-            onClose={closeModal}
-            form={form}
-            setForm={setForm}
-            onSubmit={handleSubmit}
-            isEditMode={isEditMode}
-          />
-        </div>
-      </section>
+      <UsersModal
+        show={!!editing}
+        onClose={() => !u.saving && setEditing(null)}
+        form={editing?.form || EMPTY_USER}
+        setForm={(fn) => setEditing((e) => ({ ...e, form: typeof fn === "function" ? fn(e.form) : fn }))}
+        onSubmit={handleSubmit}
+        isEditMode={!!editing?.isEdit}
+        saving={u.saving}
+      />
     </>
   );
 };

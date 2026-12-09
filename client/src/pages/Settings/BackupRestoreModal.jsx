@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, Button, Form } from "react-bootstrap";
+import { LuArrowLeft, LuArrowRight, LuCircleCheck, LuCircleX, LuShieldCheck, LuUndo2 } from "react-icons/lu";
+import { Modal, Button, Form, Spinner } from "react-bootstrap";
 import { RESTORE_BLOCKED, formatDate } from "./backupHelpers";
 
 const CONFIRM_WORD = "RESTORE";
@@ -30,33 +31,24 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
   };
 
   const titles = {
-    pick: "Restore Backup",
-    confirm: "Overwrite Live Data?",
+    pick: "Restore backup",
+    confirm: "Overwrite live data?",
     restoring: "Restoring…",
-    done: result?.failed?.length ? "Restore Finished With Errors" : "Restore Completed",
-    error: "Restore Failed",
+    done: result?.failed?.length ? "Restore finished with errors" : "Restore completed",
+    error: "Restore failed",
   };
-  const headerClass =
-    stage === "done"
-      ? result?.failed?.length
-        ? "bg-warning"
-        : "bg-success text-white"
-      : stage === "error" || stage === "confirm" || restoring
-        ? "bg-danger text-white"
-        : "bg-warning";
 
   return (
     <Modal show onHide={restoring ? undefined : onClose} backdrop="static" keyboard={!restoring} centered scrollable>
       <Form onSubmit={handleSubmit}>
-        <Modal.Header closeButton={!restoring} className={headerClass}>
-          <Modal.Title as="h5">
-            <i className={`fas ${restoring ? "fa-spinner fa-spin" : "fa-undo-alt"} mr-2 me-2`}></i>
+        <Modal.Header closeButton={!restoring}>
+          <Modal.Title as="h2" className="fs-5">
             {titles[stage]}
           </Modal.Title>
         </Modal.Header>
 
         <Modal.Body>
-          <p className="mb-2 small text-muted">
+          <p className="mb-2 small text-body-secondary">
             Backup from <strong className="text-body">{formatDate(backup.createdAt)}</strong>
           </p>
 
@@ -76,18 +68,18 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
                 {backup.collections.map(({ collection, count }) => {
                   const blocked = RESTORE_BLOCKED.includes(collection);
                   return (
-                    <div key={collection} className="custom-control custom-checkbox py-1">
+                    <div key={collection} className="form-check py-1">
                       <input
                         type="checkbox"
-                        className="custom-control-input"
+                        className="form-check-input"
                         id={`rs-${collection}`}
                         checked={!blocked && chosen.includes(collection)}
                         onChange={() => toggle(collection)}
                         disabled={blocked}
                       />
-                      <label className="custom-control-label d-flex w-100" htmlFor={`rs-${collection}`}>
+                      <label className="form-check-label d-flex w-100" htmlFor={`rs-${collection}`}>
                         <span className="text-break">{collection}</span>
-                        <small className="text-muted ml-auto pl-2 text-nowrap">
+                        <small className="text-body-secondary ms-auto ps-2 text-nowrap">
                           {blocked ? "not restorable" : count != null ? `${count.toLocaleString()} docs` : ""}
                         </small>
                       </label>
@@ -106,13 +98,13 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
               <p className="mb-1">This replaces <strong>all current data</strong> in:</p>
               <p className="mb-3">
                 {chosen.map((c) => (
-                  <span key={c} className="badge badge-light border mr-1 mb-1">
+                  <span key={c} className="badge rounded-pill bg-body-tertiary text-body border me-1 mb-1">
                     {c}
                   </span>
                 ))}
               </p>
               <div className="alert alert-info py-2 small">
-                <i className="fas fa-shield-alt mr-1"></i>
+                <LuShieldCheck className="me-1" aria-hidden="true" />
                 Your current data for these collections is saved first as a <strong>pre-restore backup</strong>,
                 so you can undo this by restoring that backup.
               </div>
@@ -141,7 +133,7 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
             <div className="text-center py-4">
               <div className="spinner-border text-danger mb-3" role="status"></div>
               <p className="mb-1">Saving a pre-restore backup, then restoring {chosen.length} collection(s).</p>
-              <p className="text-muted small mb-0">This can take a few minutes. Please keep this window open.</p>
+              <p className="text-body-secondary small mb-0">This can take a few minutes. Please keep this window open.</p>
             </div>
           )}
 
@@ -154,10 +146,10 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
                     {result.restored.map((r) => (
                       <li key={r.collection} className="list-group-item d-flex justify-content-between px-2 py-1">
                         <span>
-                          <i className="fas fa-check-circle text-success mr-2"></i>
+                          <LuCircleCheck className="text-success me-2" aria-hidden="true" />
                           {r.collection}
                         </span>
-                        <span className="text-muted">{r.count.toLocaleString()} docs</span>
+                        <span className="text-body-secondary">{r.count.toLocaleString()} docs</span>
                       </li>
                     ))}
                   </ul>
@@ -169,7 +161,7 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
                   <ul className="list-group list-group-flush small mb-3">
                     {result.failed.map((f) => (
                       <li key={f.collection} className="list-group-item px-2 py-1">
-                        <i className="fas fa-times-circle text-danger mr-2"></i>
+                        <LuCircleX className="text-danger me-2" aria-hidden="true" />
                         <strong>{f.collection}</strong>: {f.reason}
                       </li>
                     ))}
@@ -177,7 +169,7 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
                 </>
               )}
               {result.preRestoreBackup && (
-                <p className="small text-muted mb-0">
+                <p className="small text-body-secondary mb-0">
                   Previous data saved as a pre-restore backup (<code>{result.preRestoreBackup}</code>).
                 </p>
               )}
@@ -190,21 +182,21 @@ const BackupRestoreModal = ({ backup, stage, result, error, onStageChange, onRes
         <Modal.Footer>
           {stage === "pick" && (
             <>
-              <Button variant="secondary" onClick={onClose}>
+              <Button variant="outline-secondary" onClick={onClose}>
                 Cancel
               </Button>
               <Button type="submit" variant="warning" disabled={chosen.length === 0}>
-                Next <i className="fas fa-arrow-right ml-1 ms-1"></i>
+                Next <LuArrowRight className="ms-1" aria-hidden="true" />
               </Button>
             </>
           )}
           {(stage === "confirm" || restoring) && (
             <>
-              <Button variant="secondary" onClick={() => onStageChange("pick")} disabled={restoring}>
-                <i className="fas fa-arrow-left mr-1 me-1"></i> Back
+              <Button variant="outline-secondary" onClick={() => onStageChange("pick")} disabled={restoring}>
+                <LuArrowLeft className="me-1" aria-hidden="true" /> Back
               </Button>
               <Button type="submit" variant="danger" disabled={restoring || typed !== CONFIRM_WORD}>
-                <i className={`fas ${restoring ? "fa-spinner fa-spin" : "fa-undo-alt"} mr-1 me-1`}></i>
+                {restoring ? <Spinner size="sm" className="me-1" aria-hidden="true" /> : <LuUndo2 className="me-1" aria-hidden="true" />}
                 {restoring ? "Restoring…" : `Restore ${chosen.length} collection(s)`}
               </Button>
             </>

@@ -1,15 +1,19 @@
 import React from "react";
 import { Accordion } from "react-bootstrap";
+import { LuPackage, LuShoppingCart, LuStore, LuUndo2, LuChartColumn, LuDatabase, LuFileDown, LuReceipt, LuPackageX, LuFileChartColumn, LuLightbulb } from "react-icons/lu";
+import PageHeader from "../../components/ui/PageHeader";
 
 const Documentation = () => {
   const sections = [
     {
       key: "0",
-      title: "📋 Product & Inventory Management",
+      title: "Product & Inventory Management",
+      icon: LuPackage,
+      group: "features",
       content: (
         <>
-          <p className="font-semibold mb-2">Product CRUD Operations</p>
-          <ul className="list-disc ml-6 mb-4">
+          <h4 className="doc-subhead">Product CRUD Operations</h4>
+          <ul className="doc-list">
             <li>
               Create new products with detailed specifications and variations
             </li>
@@ -21,8 +25,8 @@ const Documentation = () => {
             <li>Delete or archive discontinued products</li>
           </ul>
 
-          <p className="font-semibold mb-2">Item Management & Stock Control</p>
-          <ul className="list-disc ml-6">
+          <h4 className="doc-subhead">Item Management & Stock Control</h4>
+          <ul className="doc-list">
             <li>Automatic SKU generation and management</li>
             <li>Real-time stock level monitoring across all platforms</li>
             <li>Product variations management (size, color, model)</li>
@@ -34,11 +38,13 @@ const Documentation = () => {
     },
     {
       key: "1",
-      title: "🛒 Order Processing & Integration",
+      title: "Order Processing & Integration",
+      icon: LuShoppingCart,
+      group: "features",
       content: (
         <>
-          <p className="font-semibold mb-2">Multi-Platform Order Management</p>
-          <ul className="list-disc ml-6 mb-4">
+          <h4 className="doc-subhead">Multi-Platform Order Management</h4>
+          <ul className="doc-list">
             <li>
               Import orders automatically from Shopee, TikTok Shop, and Lazada
             </li>
@@ -52,11 +58,13 @@ const Documentation = () => {
     },
     {
       key: "2",
-      title: "🏪 Sales Channel Management",
+      title: "Sales Channel Management",
+      icon: LuStore,
+      group: "features",
       content: (
         <>
-          <p className="font-semibold mb-2">Walk-in Transaction Processing</p>
-          <ul className="list-disc ml-6 mb-4">
+          <h4 className="doc-subhead">Walk-in Transaction Processing</h4>
+          <ul className="doc-list">
             <li>Point-of-sale interface for physical store transactions</li>
             <li>
               Support for multiple payment methods (cash, GCash, bank transfer)
@@ -64,8 +72,8 @@ const Documentation = () => {
             <li>Receipt generation and printing capabilities</li>
           </ul>
 
-          <p className="font-semibold mb-2">Multi-Channel Sales Recording</p>
-          <ul className="list-disc ml-6">
+          <h4 className="doc-subhead">Multi-Channel Sales Recording</h4>
+          <ul className="doc-list">
             <li>Import completed orders from multiple platforms</li>
             <li>Update order statuses across all connected platforms</li>
             <li>Track sales for paid and unpaid orders</li>
@@ -75,11 +83,13 @@ const Documentation = () => {
     },
     {
       key: "3",
-      title: "↩️ Returns & Refunds Management",
+      title: "Returns & Refunds Management",
+      icon: LuUndo2,
+      group: "features",
       content: (
         <>
-          <p className="font-semibold mb-2">Return & Refund Workflow</p>
-          <ul className="list-disc ml-6 mb-4">
+          <h4 className="doc-subhead">Return & Refund Workflow</h4>
+          <ul className="doc-list">
             <li>Import return orders from e-commerce platforms</li>
             <li>Track and update return statuses across all platforms</li>
             <li>Automatic restocking and inventory reconciliation</li>
@@ -90,11 +100,13 @@ const Documentation = () => {
     },
     {
       key: "4",
-      title: "📊 Reporting & Analytics",
+      title: "Reporting & Analytics",
+      icon: LuChartColumn,
+      group: "features",
       content: (
         <>
-          <p className="font-semibold mb-2">Comprehensive Reports</p>
-          <ul className="list-disc ml-6 mb-4">
+          <h4 className="doc-subhead">Comprehensive Reports</h4>
+          <ul className="doc-list">
             <li>Order reports with filtering and summaries</li>
             <li>Walk-in transaction reports</li>
             <li>Product performance and stock movement reports</li>
@@ -106,13 +118,15 @@ const Documentation = () => {
     },
     {
       key: "5",
-      title: "🔗 Data Management & Integration",
+      title: "Data Management & Integration",
+      icon: LuDatabase,
+      group: "features",
       content: (
         <>
-          <p className="font-semibold mb-2">
+          <h4 className="doc-subhead">
             Platform Integration & Data Tools
-          </p>
-          <ul className="list-disc ml-6 mb-4">
+          </h4>
+          <ul className="doc-list">
             <li>Bulk product import using Excel templates</li>
             <li>Seamless synchronization of imported data and updates</li>
             <li>Error handling with retry mechanisms for failed imports</li>
@@ -125,318 +139,305 @@ const Documentation = () => {
     },
     {
       key: "6",
-      title: "📦 Exporting New Orders",
+      title: "Exporting New Orders",
+      icon: LuFileDown,
+      group: "guides",
       content: (
         <>
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            🛍️ Shopee – Exporting Orders
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Shopee – Exporting Orders</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">Orders</span>
+              Navigate to <span className="doc-ui">Orders</span>
             </li>
             <li>
-              Go to <span className="font-medium">My Orders</span>
+              Go to <span className="doc-ui">My Orders</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button
+              Click on the <span className="doc-ui">Export</span> button
             </li>
-          </ul>
+          </ol>
 
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            📦 Lazada – Exporting Orders
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Lazada – Exporting Orders</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">Orders</span>
+              Navigate to <span className="doc-ui">Orders</span>
             </li>
             <li>
-              Go to <span className="font-medium">Orders</span>
+              Go to <span className="doc-ui">Orders</span>
             </li>
             <li>
-              Select <span className="font-medium">Hand Over</span>
+              Select <span className="doc-ui">Hand Over</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button
+              Click on the <span className="doc-ui">Export</span> button
             </li>
-          </ul>
+          </ol>
 
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            🎵 TikTok Shop – Exporting Orders
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">TikTok Shop – Exporting Orders</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">Orders</span>
+              Navigate to <span className="doc-ui">Orders</span>
             </li>
             <li>
-              Go to <span className="font-medium">Manage Orders</span>
+              Go to <span className="doc-ui">Manage Orders</span>
             </li>
             <li>
-              Select <span className="font-medium">Awaiting Collection</span>
+              Select <span className="doc-ui">Awaiting Collection</span>
             </li>
             <li>
-              Select <span className="font-medium">All Orders</span>
+              Select <span className="doc-ui">All Orders</span>
             </li>
             <li>
-              Click on <span className="font-medium">Excel</span>
+              Click on <span className="doc-ui">Excel</span>
             </li>
             <li>
-              Then click <span className="font-medium">Export</span>
+              Then click <span className="doc-ui">Export</span>
             </li>
-          </ul>
+          </ol>
         </>
       ),
     },
     {
       key: "7",
-      title: "💰 Exporting Sales Reports",
+      title: "Exporting Sales Reports",
+      icon: LuReceipt,
+      group: "guides",
       content: (
         <>
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            🛍️ Shopee – Exporting Sales
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Shopee – Exporting Sales</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">Finance</span>
+              Navigate to <span className="doc-ui">Finance</span>
             </li>
             <li>
-              Go to <span className="font-medium">My Income</span>
+              Go to <span className="doc-ui">My Income</span>
             </li>
             <li>
-              Select <span className="font-medium">Released</span>
+              Select <span className="doc-ui">Released</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button
+              Click on the <span className="doc-ui">Export</span> button
             </li>
-          </ul>
+          </ol>
 
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            📦 Lazada – Exporting Sales
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Lazada – Exporting Sales</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">Finance</span>
+              Navigate to <span className="doc-ui">Finance</span>
             </li>
             <li>
-              Go to <span className="font-medium">My Income</span>
+              Go to <span className="doc-ui">My Income</span>
             </li>
             <li>
-              Select <span className="font-medium">Released</span>
+              Select <span className="doc-ui">Released</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button
+              Click on the <span className="doc-ui">Export</span> button
             </li>
-          </ul>
+          </ol>
 
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            🎵 TikTok Shop – Exporting Sales
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">TikTok Shop – Exporting Sales</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">Finance</span>
+              Navigate to <span className="doc-ui">Finance</span>
             </li>
             <li>
-              Go to <span className="font-medium">Transactions</span>
+              Go to <span className="doc-ui">Transactions</span>
             </li>
             <li>
-              Select <span className="font-medium">Settled</span>
+              Select <span className="doc-ui">Settled</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button
+              Click on the <span className="doc-ui">Export</span> button
             </li>
-          </ul>
+          </ol>
         </>
       ),
     },
     {
       key: "8",
-      title: "📤 Exporting Return Orders",
+      title: "Exporting Return Orders",
+      icon: LuPackageX,
+      group: "guides",
       content: (
         <>
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            🛍️ Shopee – Exporting Returns/Refunds/Cancelled Orders
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Shopee – Exporting Returns/Refunds/Cancelled Orders</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">My Orders</span>
+              Navigate to <span className="doc-ui">My Orders</span>
             </li>
             <li>
               Go to{" "}
-              <span className="font-medium">Return / Refund / Cancel</span> tab
+              <span className="doc-ui">Return / Refund / Cancel</span> tab
             </li>
             <li>
-              Select <span className="font-medium">All Orders</span>
+              Select <span className="doc-ui">All Orders</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button to
+              Click on the <span className="doc-ui">Export</span> button to
               download the file
             </li>
-          </ul>
+          </ol>
 
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            📦 Lazada – Exporting Failed/Cancelled Orders
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Lazada – Exporting Failed/Cancelled Orders</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">My Orders</span>
+              Navigate to <span className="doc-ui">My Orders</span>
             </li>
             <li>
               Go to{" "}
-              <span className="font-medium">
+              <span className="doc-ui">
                 Failed Delivery / Cancellation / Return / Refund
               </span>
             </li>
             <li>
-              Select <span className="font-medium">All Orders</span>
+              Select <span className="doc-ui">All Orders</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button to
+              Click on the <span className="doc-ui">Export</span> button to
               download the file
             </li>
-          </ul>
+          </ol>
 
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            🎵 TikTok Shop – Exporting Cancelled Orders
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">TikTok Shop – Exporting Cancelled Orders</h4>
+          <ol className="doc-steps">
             <li>
-              Navigate to <span className="font-medium">My Orders</span>
+              Navigate to <span className="doc-ui">My Orders</span>
             </li>
             <li>
-              Go to the <span className="font-medium">Cancelled</span> tab
+              Go to the <span className="doc-ui">Cancelled</span> tab
             </li>
             <li>
-              Select <span className="font-medium">All Orders</span>
+              Select <span className="doc-ui">All Orders</span>
             </li>
             <li>
               Apply the required{" "}
-              <span className="font-medium">Date Filter</span>
+              <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              Click on the <span className="font-medium">Export</span> button to
+              Click on the <span className="doc-ui">Export</span> button to
               download the file
             </li>
-          </ul>
+          </ol>
         </>
       ),
     },
     {
       key: "9",
-      title: "📊 Generating Reports",
+      title: "Generating Reports",
+      icon: LuFileChartColumn,
+      group: "guides",
       content: (
         <>
-          <p className="font-semibold mb-2 flex items-center gap-2">
-            📝 Steps to Generate Reports
-          </p>
-          <ul className="list-disc ml-6 mb-4 text-sm text-gray-700">
+          <h4 className="doc-subhead">Steps to Generate Reports</h4>
+          <ol className="doc-steps">
             <li>
-              Set the required <span className="font-medium">Date Filter</span>
+              Set the required <span className="doc-ui">Date Filter</span>
             </li>
             <li>
-              For <span className="font-medium">Paid Orders</span>, set{" "}
-              <span className="font-medium">Payment Status</span> to{" "}
-              <span className="font-medium">Paid</span> and{" "}
-              <span className="font-medium">Status</span> to{" "}
-              <span className="font-medium">Completed</span>
+              For <span className="doc-ui">Paid Orders</span>, set{" "}
+              <span className="doc-ui">Payment Status</span> to{" "}
+              <span className="doc-ui">Paid</span> and{" "}
+              <span className="doc-ui">Status</span> to{" "}
+              <span className="doc-ui">Completed</span>
             </li>
             <li>
-              For <span className="font-medium">Unpaid Orders</span>, set{" "}
-              <span className="font-medium">Payment Status</span> to{" "}
-              <span className="font-medium">Unpaid</span> and{" "}
-              <span className="font-medium">Status</span> to{" "}
-              <span className="font-medium">On Process</span>
+              For <span className="doc-ui">Unpaid Orders</span>, set{" "}
+              <span className="doc-ui">Payment Status</span> to{" "}
+              <span className="doc-ui">Unpaid</span> and{" "}
+              <span className="doc-ui">Status</span> to{" "}
+              <span className="doc-ui">On Process</span>
             </li>
             <li>
-              For <span className="font-medium">Returned Orders</span>, set{" "}
-              <span className="font-medium">Payment Status</span> to{" "}
-              <span className="font-medium">Unpaid</span> and{" "}
-              <span className="font-medium">Status</span> to{" "}
-              <span className="font-medium">Returned</span>
+              For <span className="doc-ui">Returned Orders</span>, set{" "}
+              <span className="doc-ui">Payment Status</span> to{" "}
+              <span className="doc-ui">Unpaid</span> and{" "}
+              <span className="doc-ui">Status</span> to{" "}
+              <span className="doc-ui">Returned</span>
             </li>
             <li>Optionally, you may apply other filters as needed</li>
-          </ul>
+          </ol>
         </>
       ),
     },
   ];
 
-  return (
-    <div className="mx-auto" style={{ maxWidth: 960 }}>
-      <h2 className="text-3xl font-bold text-center mb-4">
-        📦 Multi-Platform Inventory Management System – User Guide
-      </h2>
-      <p className="text-center text-gray-600 mb-8">
-        Welcome to your comprehensive inventory management solution for{" "}
-        <strong>Shopee, TikTok Shop, and Lazada</strong>. This guide covers all
-        major features and modules to help you streamline your e-commerce
-        operations across multiple platforms.
-      </p>
-
-      <Accordion defaultActiveKey="0" className="mb-4">
-        {sections.map((section) => (
+  const renderGroup = (group) => (
+    <Accordion defaultActiveKey={group === "features" ? sections[0].key : undefined} className="doc-accordion">
+      {sections
+        .filter((section) => section.group === group)
+        .map((section) => (
           <Accordion.Item eventKey={section.key} key={section.key}>
-            <Accordion.Header as="h2">{section.title}</Accordion.Header>
+            <Accordion.Header as="h3">
+              <span className="doc-icon" aria-hidden="true">
+                <section.icon />
+              </span>
+              {section.title}
+            </Accordion.Header>
             <Accordion.Body>{section.content}</Accordion.Body>
           </Accordion.Item>
         ))}
-      </Accordion>
+    </Accordion>
+  );
 
-      <div className="mt-8 bg-blue-50 border border-blue-200 rounded-lg p-6">
-        <h5 className="text-lg font-semibold mb-3">
-          💡 System Benefits & Key Features
-        </h5>
-        <ul className="list-disc ml-6 space-y-1">
+  return (
+    <div className="doc-page">
+      <PageHeader title="User guide" section="Help" />
+      <p className="text-body-secondary mb-4">
+        How to manage products, orders and sales for <strong className="text-body">Shopee, TikTok Shop and Lazada</strong> in one place.
+      </p>
+
+      <h2 className="doc-group-title">Features</h2>
+      {renderGroup("features")}
+
+      <h2 className="doc-group-title">How-to guides</h2>
+      {renderGroup("guides")}
+
+      <aside className="card card-body doc-tips mt-4">
+        <h2 className="fs-6 fw-semibold mb-2">
+          <LuLightbulb className="me-2 text-warning" aria-hidden="true" />
+          Why it helps
+        </h2>
+        <ul className="doc-list mb-0">
           <li>
-            <strong>Centralized Management:</strong> Manage all platforms from a
-            single dashboard
+            <strong>One place for every platform:</strong> manage Shopee, TikTok Shop and Lazada together
           </li>
           <li>
-            <strong>Real-time Synchronization:</strong> Keep inventory and
-            orders updated instantly across channels
+            <strong>Stock stays current:</strong> imports update inventory and order status right away
           </li>
           <li>
-            <strong>Automated Workflows:</strong> Reduce manual effort with
-            intelligent automation
+            <strong>Less manual work:</strong> bulk imports and automatic stock changes
           </li>
           <li>
-            <strong>Comprehensive Reporting:</strong> Make informed decisions
-            with detailed analytics
-          </li>
-          <li>
-            <strong>Scalable Architecture:</strong> Flexible system that grows
-            with your business
+            <strong>Clear numbers:</strong> reports and profit breakdowns for better decisions
           </li>
         </ul>
-        <p className="mt-4 text-sm">
-          🔧 <strong>Need technical support?</strong> Contact our development
-          team for assistance with system configuration, platform integrations,
-          or custom reporting requirements.
-        </p>
-      </div>
+        <p className="small text-body-secondary mt-3 mb-0">Need help with setup, platform imports or custom reports? Contact the development team.</p>
+      </aside>
     </div>
   );
 };

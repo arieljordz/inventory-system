@@ -1,4 +1,3 @@
-import moment from "moment";
 import { NewReportTypeEnum } from "../enums/enums";
 
 export const reportColumnsConfig = {
