@@ -76,6 +76,20 @@ const HISTORY = [
   { _id: "h2", adjustmentType: "discount", valueType: "fixed", value: 20, oldPrice: 246.36, newPrice: 226.36, createdAt: day },
 ];
 
+const PROFIT_ORDERS = ORDERS.map((o, i) => ({
+  ...o,
+  totalOrderCost: 150 * (i + 1),
+  totalOrderRevenue: o.price * o.quantity,
+  totalOrderProfit: i === 2 ? -45 : o.price * o.quantity - 150 * (i + 1),
+  products: [{ name: o.productName, variant: o.productVariant, quantity: o.quantity, cost: 150, price: o.price, profit: o.price - 150 }],
+  items: [[{ name: "Mug blank", variant: "White", qtyInProduct: 1, cost: 120 }]],
+}));
+const AUDIT = [
+  { _id: "a1", action: "RESTOCK_PRODUCT", user: { name: "Test Admin" }, collectionName: "products", documentId: "000000000000000000000001", description: "Added 12 pcs to Ceramic Mug 12oz (White) — supplier delivery for the December restock, checked against the invoice.", createdAt: day },
+  { _id: "a2", action: "DELETE_ITEM", user: { name: "Test Admin" }, collectionName: "items", documentId: "000000000000000000000004", description: "Deleted Desk Planner 2027 (A5)", createdAt: day },
+  { _id: "a3", action: "IMPORT_ORDER", collectionName: "orders", description: "Imported 48 Shopee orders", createdAt: day },
+];
+
 const MONTHS = ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const plat = (f, base) => MONTHS.map((month, i) => ({
   month,
@@ -89,6 +103,10 @@ const CHARTS = {
 };
 
 const ROUTES = [
+  ["GET", "/api/cost-profits/stats", () => ({ overallOrders: 1840, overallCost: 412300, overallRevenue: 688950, overallProfit: 276650 })],
+  ["GET", "/api/cost-profits/profits", () => ({ orders: PROFIT_ORDERS, totalOrders: 4, totalPages: 1 })],
+  ["GET", "/api/auditlogs", () => ({ logs: AUDIT, totalLogs: 3, totalPages: 1 })],
+  ["POST", "/api/reports/generate", () => ({ success: true, data: ORDERS.map((o) => ({ ...o, totalPrice: o.price * o.quantity })) })],
   ["GET", "/api/orders/stats", () => ({ overall: 1840, shopee: 1012, tiktok: 538, lazada: 290 })],
   ["GET", "/api/orders", () => ({ orders: ORDERS, totalOrders: 4, totalPages: 1 })],
   ["GET", "/api/sales/stats", () => ({ totalSales: 186420, totalOrders: 512, paidOrders: 470, unpaidOrders: 42 })],

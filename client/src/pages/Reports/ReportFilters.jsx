@@ -1,5 +1,6 @@
-import React, { useMemo } from "react";
-import { TextInput, SelectInput } from "../../components/FormInputs";
+import React from "react";
+import { Form, Spinner } from "react-bootstrap";
+import { LuRotateCcw, LuPlay } from "react-icons/lu";
 import {
   NewReportTypeEnum,
   PaymentStatusEnum,
@@ -10,91 +11,32 @@ import {
   TargetTypeEnum,
 } from "../../enums/enums";
 
-// 🔹 Mapping report type → filters
+// Which extra filters each report offers
 const SHOW_FILTERS = {
-  [NewReportTypeEnum.ORDERS_REPORT]: [
-    "orderId",
-    "platform",
-    "paymentStatus",
-    "status",
-  ],
+  [NewReportTypeEnum.ORDERS_REPORT]: ["orderId", "platform", "paymentStatus", "status"],
   [NewReportTypeEnum.WALK_INS_REPORT]: ["buyerName", "paymentMethod"],
   [NewReportTypeEnum.FREEBIES_REPORT]: ["buyerName"],
   [NewReportTypeEnum.PRODUCTS_REPORT]: ["status"],
   [NewReportTypeEnum.ITEMS_REPORT]: ["status"],
   [NewReportTypeEnum.ITEM_MOVEMENTS_REPORT]: ["movementType"],
-  [NewReportTypeEnum.PRODUCT_MOVEMENTS_REPORT]: [
-    "orderId",
-    "platform",
-    "movementType",
-  ],
-  [NewReportTypeEnum.PROFITS_REPORT]: [
-    "orderId",
-    "platform",
-    "paymentStatus",
-    "status",
-  ],
-  [NewReportTypeEnum.ADJUSTMENTS_REPORT]: [
-    "targetType",
-    "itemName",
-    "shopName",
-  ],
+  [NewReportTypeEnum.PRODUCT_MOVEMENTS_REPORT]: ["orderId", "platform", "movementType"],
+  [NewReportTypeEnum.PROFITS_REPORT]: ["orderId", "platform", "paymentStatus", "status"],
+  [NewReportTypeEnum.ADJUSTMENTS_REPORT]: ["targetType", "itemName", "shopName"],
 };
 
-// 🔹 Enum → Select options
-const FILTER_OPTIONS = {
-  platform: Object.values(PlatformEnum).map((v) => ({
-    label: v,
-    value: v.toLowerCase(),
-  })),
-  paymentStatus: Object.values(PaymentStatusEnum).map((v) => ({
-    label: v,
-    value: v.toLowerCase(),
-  })),
-  movementType: Object.values(MovementTypeEnum).map((v) => ({
-    label: v,
-    value: v.toLowerCase(),
-  })),
-  status: Object.values(StatusEnum).map((v) => ({
-    label: v,
-    value: v.toLowerCase(),
-  })),
-  paymentMethod: Object.values(PaymentMethodEnum).map((v) => ({
-    label: v,
-    value: v.toLowerCase(),
-  })),
-  targetType: Object.values(TargetTypeEnum).map((v) => ({
-    label: v,
-    value: v.toLowerCase(),
-  })),
-};
+const options = (e) => Object.values(e).map((v) => ({ label: v, value: v.toLowerCase() }));
 
-// 🔹 Labels
-const FILTER_LABELS = {
-  platform: "Platform",
-  paymentStatus: "Payment Status",
-  movementType: "Movement Type",
-  status: "Status",
-  orderId: "Order ID",
-  buyerName: "Buyer Name",
-  paymentMethod: "Payment Method",
-  targetType: "Target Type",
-  itemName: "Product/Item Name",
-  shopName: "Shop Name",
-};
-
-// 🔹 Input config (decides if it's text or select)
-const FILTER_CONFIG = {
-  orderId: { type: "text", placeholder: "Enter order ID" },
-  buyerName: { type: "text", placeholder: "Enter buyer name" },
-  itemName: { type: "text", placeholder: "Enter product/item name" },
-  shopName: { type: "text", placeholder: "Enter shop name" },
-  platform: { type: "select" },
-  paymentStatus: { type: "select" },
-  movementType: { type: "select" },
-  status: { type: "select" },
-  paymentMethod: { type: "select" },
-  targetType: { type: "select" },
+const FILTERS = {
+  orderId: { label: "Order ID", placeholder: "Any order" },
+  buyerName: { label: "Buyer name", placeholder: "Any buyer" },
+  itemName: { label: "Product / item name", placeholder: "Any name" },
+  shopName: { label: "Shop name", placeholder: "Any shop" },
+  platform: { label: "Platform", options: options(PlatformEnum) },
+  paymentStatus: { label: "Payment status", options: options(PaymentStatusEnum) },
+  movementType: { label: "Movement type", options: options(MovementTypeEnum) },
+  status: { label: "Status", options: options(StatusEnum) },
+  paymentMethod: { label: "Payment method", options: options(PaymentMethodEnum) },
+  targetType: { label: "Applies to", options: options(TargetTypeEnum) },
 };
 
 const ReportFilters = ({
@@ -110,119 +52,76 @@ const ReportFilters = ({
   onResetFilters,
   loading,
 }) => {
-  const reportOptions = useMemo(
-    () => Object.values(NewReportTypeEnum).map((v) => ({ label: v, value: v })),
-    []
-  );
-
-  const activeFilters = SHOW_FILTERS[reportType] || [];
-
-  // 🔹 Unified renderer for filters
-  const renderFilter = (key) => {
-    const config = FILTER_CONFIG[key];
-    const label = FILTER_LABELS[key];
-    const value = filters[key] || "";
-
-    if (!config) return null;
-
-    if (config.type === "text") {
-      return (
-        <TextInput
-          key={key}
-          label={label}
-          name={key}
-          value={value}
-          onChange={handleFilterChange}
-          placeholder={config.placeholder}
-        />
-      );
-    }
-
-    if (config.type === "select") {
-      return (
-        <SelectInput
-          key={key}
-          label={label}
-          name={key}
-          value={value}
-          onChange={handleFilterChange}
-          options={[
-            { label: "All", value: "" },
-            ...(FILTER_OPTIONS[key] || []),
-          ]}
-        />
-      );
-    }
-
-    return null;
-  };
+  const rangeInvalid = startDate && endDate && startDate > endDate;
 
   return (
-    <>
-      {/* 🔹 Top Row: Report Type + Date Range */}
+    <Form
+      className="card card-body mb-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!rangeInvalid) onGenerate();
+      }}
+    >
       <div className="row g-3">
-        <div className="col-md-2">
-          <SelectInput
-            label="Report Type"
-            value={reportType || ""}
-            onChange={(e) => setReportType(e.target.value)}
-            options={reportOptions}
-            required
-          />
-        </div>
-
-        <div className="col-md-2">
-          <TextInput
-            label="Start Date"
-            type="date"
-            value={startDate || ""}
-            onChange={(e) => setStartDate(e.target.value)}
-            required
-          />
-        </div>
-
-        <div className="col-md-2">
-          <TextInput
-            label="End Date"
+        <Form.Group className="col-md-6 col-xl-4" controlId="report-type">
+          <Form.Label>Report</Form.Label>
+          <Form.Select value={reportType || ""} onChange={(e) => setReportType(e.target.value)} required>
+            {Object.values(NewReportTypeEnum).map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
+          </Form.Select>
+        </Form.Group>
+        <Form.Group className="col-6 col-md-3 col-xl-2" controlId="report-from">
+          <Form.Label>From</Form.Label>
+          <Form.Control type="date" value={startDate || ""} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} required />
+        </Form.Group>
+        <Form.Group className="col-6 col-md-3 col-xl-2" controlId="report-to">
+          <Form.Label>To</Form.Label>
+          <Form.Control
             type="date"
             value={endDate || ""}
+            min={startDate || undefined}
             onChange={(e) => setEndDate(e.target.value)}
+            isInvalid={rangeInvalid}
             required
           />
-        </div>
+          <Form.Control.Feedback type="invalid">Must be on or after the start date.</Form.Control.Feedback>
+        </Form.Group>
+
+        {(SHOW_FILTERS[reportType] || []).map((key) => {
+          const f = FILTERS[key];
+          return (
+            <Form.Group key={key} className="col-6 col-md-3 col-xl-2" controlId={`report-${key}`}>
+              <Form.Label>{f.label}</Form.Label>
+              {f.options ? (
+                <Form.Select name={key} value={filters[key] || ""} onChange={handleFilterChange}>
+                  <option value="">All</option>
+                  {f.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </Form.Select>
+              ) : (
+                <Form.Control name={key} value={filters[key] || ""} placeholder={f.placeholder} onChange={handleFilterChange} />
+              )}
+            </Form.Group>
+          );
+        })}
       </div>
 
-      {/* 🔹 Dynamic Filters + Buttons */}
-      <div className="row g-3">
-        {activeFilters.map((key) => (
-          <div className="col-md-2" key={key}>
-            {renderFilter(key)}
-          </div>
-        ))}
-
-        {/* Buttons */}
-        <div className="col-md-2 pt-4">
-          <button
-            className="btn btn-secondary btn-block mt-2"
-            onClick={onResetFilters}
-            disabled={loading}
-          >
-            <i className="fas fa-undo mr-1"></i>
-            Reset Filters
-          </button>
-        </div>
-        <div className="col-md-2 pt-4">
-          <button
-            className="btn btn-success btn-block mt-2"
-            onClick={onGenerate}
-            disabled={loading}
-          >
-            <i className="fas fa-sync-alt mr-1"></i>
-            {loading ? "Generating..." : "Generate"}
-          </button>
-        </div>
+      <div className="d-flex flex-wrap justify-content-end gap-2 mt-3">
+        <button type="button" className="btn btn-outline-secondary" onClick={onResetFilters} disabled={loading}>
+          <LuRotateCcw className="me-1" aria-hidden="true" /> Reset
+        </button>
+        <button type="submit" className="btn btn-primary" disabled={loading || rangeInvalid}>
+          {loading ? <Spinner size="sm" className="me-2" aria-hidden="true" /> : <LuPlay className="me-1" aria-hidden="true" />}
+          {loading ? "Generating…" : "Generate report"}
+        </button>
       </div>
-    </>
+    </Form>
   );
 };
 

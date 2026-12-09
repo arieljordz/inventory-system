@@ -209,3 +209,33 @@ test.describe("orders, sales and price adjustments", () => {
     await expect(dialog).toBeHidden();
   });
 });
+
+test.describe("insights", () => {
+  test("cost & profits opens an order's breakdown", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/cost-profits");
+    await page.getByRole("button", { name: "View details of SPX990000" }).click();
+    const dialog = page.getByRole("dialog", { name: "Platform order details" });
+    await expect(dialog).toContainText("Mug blank");
+    await expect(dialog.locator(".profit-summary")).toContainText("₱99.00");
+  });
+
+  test("reports generate a table and enable exports", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/reports");
+    await expect(page.getByText("No report yet")).toBeVisible();
+    const req = page.waitForRequest((r) => r.url().includes("/api/reports/generate"));
+    await page.getByRole("button", { name: "Generate report" }).click();
+    expect((await req).postDataJSON()).toMatchObject({ reportType: "Orders Report" });
+    await expect(page.getByText("4 records")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Excel" })).toBeVisible();
+  });
+
+  test("wide tables scroll inside their card, not the page", async ({ page }) => {
+    await mockApi(page);
+    await page.goto("/auditlogs");
+    await expect(page.getByText("Restock product")).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+  });
+});

@@ -1,175 +1,150 @@
-import React, { useEffect, useRef } from "react";
-import { Modal, Button, Form } from "react-bootstrap";
+import React from "react";
+import { Modal, Button } from "react-bootstrap";
 import { formatAmount, formatDateString } from "../../utils/commonUtils";
+import StatusBadge from "../../components/StatusBadge";
 
-const ProfitsModal = ({ show, onClose, selected, activeTab }) => {
-  const valueRef = useRef(null);
+const Money = ({ value, tone }) => <span className={`tabular-nums fw-semibold ${tone ? `text-${tone}` : ""}`}>{formatAmount(value)}</span>;
 
-  useEffect(() => {
-    if (show && valueRef.current) {
-      valueRef.current.focus();
-    }
-  }, [show]);
+const profitTone = (v) => (Number(v) < 0 ? "danger" : "success");
 
-  if (!selected) {
-    return (
-      <Modal show={show} onHide={onClose} backdrop="static" size="lg">
-        <Modal.Header closeButton className="bg-success text-white">
-          <Modal.Title>No Transaction Selected</Modal.Title>
-        </Modal.Header>
-        <Modal.Body>
-          <p className="text-muted">No transaction selected.</p>
-        </Modal.Body>
-        <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-        </Modal.Footer>
-      </Modal>
-    );
-  }
+const ProfitsModal = ({ selected, walkIn, onClose }) => {
+  const s = selected || {};
+  const cost = walkIn ? s.totalTransactionCost : s.totalOrderCost;
+  const revenue = walkIn ? s.totalTransactionRevenue : s.totalOrderRevenue;
+  const profit = walkIn ? s.totalTransactionProfit : s.totalOrderProfit;
+  const items = s.items?.flat() || [];
 
   return (
-    <Modal show={show} onHide={onClose} backdrop="static" size="lg">
-      <Form>
-        <Modal.Header closeButton className="bg-success text-white">
-          <Modal.Title>
-            {activeTab === "platform-orders"
-              ? "Platform Order Details"
-              : "Walk-In Order Details"}
-          </Modal.Title>
-        </Modal.Header>
+    <Modal show={!!selected} onHide={onClose} size="lg" fullscreen="md-down" scrollable aria-labelledby="profit-title">
+      <Modal.Header closeButton>
+        <Modal.Title as="h2" className="fs-5" id="profit-title">
+          {walkIn ? "Walk-in sale" : "Platform order"} details
+        </Modal.Title>
+      </Modal.Header>
 
+      {selected && (
         <Modal.Body>
-          {/* Order Info */}
-          <div className="mb-4">
-            <h5 className="border-bottom pb-2">Order Information</h5>
-            <p className="mb-1">
-              <strong>Order ID:</strong>{" "}
-              {selected.platformOrderId?.toUpperCase() ||
-                selected._id?.toUpperCase()}
-            </p>
-            <p className="mb-1">
-              <strong>Platform:</strong>{" "}
-              {selected.platform?.toUpperCase() || "Walk-In"}
-            </p>
-            <p className="mb-1">
-              <strong>Status:</strong> {selected.status || "Completed"}
-            </p>
-            <p className="mb-1">
-              <strong>Date:</strong>{" "}
-              {formatDateString(selected.orderDate ?? selected.createdAt)}
-            </p>
-          </div>
+          <dl className="detail-grid mb-4">
+            <div>
+              <dt>{walkIn ? "Customer" : "Order"}</dt>
+              <dd className={walkIn ? "" : "font-monospace"}>
+                {walkIn ? s.buyerName || "Walk-in Customer" : s.orderNumber || s.platformOrderId || s._id}
+              </dd>
+            </div>
+            <div>
+              <dt>{walkIn ? "Payment" : "Platform"}</dt>
+              <dd className="text-capitalize">{walkIn ? s.paymentMethod || "—" : s.platform || "—"}</dd>
+            </div>
+            <div>
+              <dt>Date</dt>
+              <dd>{formatDateString(s.orderDate ?? s.createdAt)}</dd>
+            </div>
+            <div>
+              <dt>Status</dt>
+              <dd>
+                <StatusBadge status={s.status || "Completed"} />
+              </dd>
+            </div>
+          </dl>
 
-          {/* ✅ Platform Orders → show Products + Items */}
-          {activeTab === "platform-orders" && (
-            <>
-              {/* Products */}
-              <h5 className="border-bottom pb-2">Products</h5>
-              <table className="table table-bordered align-middle">
-                <thead className="table-success">
-                  <tr>
-                    <th>Product Name</th>
-                    <th className="text-center">Variant</th>
-                    <th className="text-center">Qty</th>
-                    <th className="text-end">Cost</th>
-                    <th className="text-end">Revenue</th>
-                    <th className="text-end">Profit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selected.products?.map((p, i) => (
-                    <tr key={i}>
-                      <td>{p.name}</td>
-                      <td className="text-center">{p.variant}</td>
-                      <td className="text-center">{p.quantity}</td>
-                      <td className="text-end text-danger fw-bold">
-                        {formatAmount(p.cost)}
-                      </td>
-                      <td className="text-end fw-bold">
-                        {formatAmount(p.price)}
-                      </td>
-                      <td className="text-end text-success fw-bold">
-                        {formatAmount(p.profit)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-
-          {/* ✅ Items (for both Walk-in and Platform if available) */}
-          {selected.items?.length > 0 && (
-            <>
-              <h5 className="border-bottom pb-2 mt-4">Items</h5>
-              <table className="table table-sm table-bordered align-middle">
-                <thead
-                  className={
-                    activeTab === "platform-orders"
-                      ? "table-secondary"
-                      : "table-primary"
-                  }
-                >
-                  <tr>
-                    <th>Item Name</th>
-                    <th className="text-center">Variant</th>
-                    <th className="text-center">
-                      {activeTab === "platform-orders"
-                        ? "Qty in Product"
-                        : "Quantity"}
-                    </th>
-                    <th className="text-end">Cost</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {selected.items?.flat()?.map((item, j) => (
-                    <tr key={j}>
-                      <td>{item.name}</td>
-                      <td className="text-center">{item.variant}</td>
-                      <td className="text-center">
-                        {activeTab === "platform-orders"
-                          ? item.qtyInProduct
-                          : item.quantity}
-                      </td>
-                      <td className="text-end text-danger fw-bold">
-                        {activeTab === "platform-orders"
-                          ? formatAmount(item.cost)
-                          : formatAmount(item.retailPrice)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-
-          {/* Footer Total */}
-          <div className="text-end mt-4">
-            <h5>
-              Total Profit:{" "}
-              <span
-                className={
-                  selected.totalOrderProfit >= 0
-                    ? "text-success fw-bold"
-                    : "text-danger fw-bold"
-                }
-              >
-                {activeTab === "platform-orders"
-                  ? formatAmount(selected.totalOrderProfit)
-                  : formatAmount(selected.totalTransactionProfit)}
+          <div className="stat-grid profit-summary mb-4">
+            <div className="stat-card">
+              <span className="stat-text">
+                <span className="stat-label">Cost</span>
+                <span className="stat-value">{formatAmount(cost)}</span>
               </span>
-            </h5>
+            </div>
+            <div className="stat-card">
+              <span className="stat-text">
+                <span className="stat-label">Revenue</span>
+                <span className="stat-value">{formatAmount(revenue)}</span>
+              </span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-text">
+                <span className="stat-label">Profit</span>
+                <span className={`stat-value text-${profitTone(profit)}`}>{formatAmount(profit)}</span>
+              </span>
+            </div>
           </div>
-        </Modal.Body>
 
-        <Modal.Footer>
-          <Button variant="secondary" onClick={onClose}>
-            <i className="fas fa-times-circle me-1"></i> Close
-          </Button>
-        </Modal.Footer>
-      </Form>
+          {!walkIn && s.products?.length > 0 && (
+            <>
+              <h3 className="form-section-title">Products</h3>
+              <div className="table-responsive dt-scroll border rounded mb-4">
+                <table className="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th className="text-end">Qty</th>
+                      <th className="text-end">Cost</th>
+                      <th className="text-end">Revenue</th>
+                      <th className="text-end">Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.products.map((p, i) => (
+                      <tr key={i}>
+                        <td>
+                          {p.name}
+                          {p.variant && <span className="text-body-secondary"> · {p.variant}</span>}
+                        </td>
+                        <td className="text-end tabular-nums">{p.quantity}</td>
+                        <td className="text-end">
+                          <Money value={p.cost} />
+                        </td>
+                        <td className="text-end">
+                          <Money value={p.price} />
+                        </td>
+                        <td className="text-end">
+                          <Money value={p.profit} tone={profitTone(p.profit)} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+
+          {items.length > 0 && (
+            <>
+              <h3 className="form-section-title">{walkIn ? "Items sold" : "Items used"}</h3>
+              <div className="table-responsive dt-scroll border rounded">
+                <table className="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th className="text-end">{walkIn ? "Qty" : "Qty per product"}</th>
+                      <th className="text-end">{walkIn ? "Retail price" : "Cost"}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item, j) => (
+                      <tr key={j}>
+                        <td>
+                          {item.name}
+                          {item.variant && <span className="text-body-secondary"> · {item.variant}</span>}
+                        </td>
+                        <td className="text-end tabular-nums">{walkIn ? item.quantity : item.qtyInProduct}</td>
+                        <td className="text-end">
+                          <Money value={walkIn ? item.retailPrice : item.cost} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </Modal.Body>
+      )}
+
+      <Modal.Footer>
+        <Button variant="outline-secondary" onClick={onClose}>
+          Close
+        </Button>
+      </Modal.Footer>
     </Modal>
   );
 };

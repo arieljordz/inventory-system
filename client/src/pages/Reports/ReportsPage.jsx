@@ -1,139 +1,81 @@
 import React, { useState } from "react";
 import { toast } from "react-toastify";
-import Navpath from "../../components/Navpath";
-import { useSpinner } from "../../context/SpinnerContext";
+import { LuFileSpreadsheet, LuFileText, LuChartNoAxesColumn } from "react-icons/lu";
+import PageHeader from "../../components/ui/PageHeader";
 import { exportToExcel, exportToPDF } from "../../utils/exportUtils";
+import { formatDate } from "../../utils/commonUtils";
 import { useReportData } from "../../hooks/useReportData";
-import ReportFilters from "./ReportFilters";
 import { useReportFilters } from "../../hooks/useReportFilters";
 import { NewReportTypeEnum } from "../../enums/enums";
+import ReportFilters from "./ReportFilters";
 import ReportTable from "./ReportTable";
 
 const ReportsPage = () => {
-  const { showSpinner, hideSpinner } = useSpinner();
-  const [activeColumns, setActiveColumns] = useState([]);
+  // What the table on screen was generated from, so exports match it
+  const [generated, setGenerated] = useState(null);
 
-  const {
-    reportType,
-    setReportType,
-    startDate,
-    setStartDate,
-    endDate,
-    setEndDate,
-    filters,
-    setFilters,
-    handleFilterChange,
-    handleResetFilters,
-    columns,
-  } = useReportFilters(NewReportTypeEnum.ORDERS_REPORT);
-
-  const { reportData, dataCount, loading, fetchReportData } =
-    useReportData(reportType);
+  const f = useReportFilters(NewReportTypeEnum.ORDERS_REPORT);
+  const { reportData, dataCount, loading, fetchReportData } = useReportData(f.reportType);
 
   const handleGenerateReport = async () => {
-    if (!startDate || !endDate) {
-      toast.info("Date range is required");
+    if (!f.startDate || !f.endDate) {
+      toast.info("Choose a date range first");
       return;
     }
-    try {
-      showSpinner();
-      await fetchReportData({
-        reportType,
-        startDate,
-        endDate,
-        filters,
-      });
-      setActiveColumns(columns);
-    } catch (err) {
-      console.error(err);
-      toast.error("Failed to fetch report data");
-    } finally {
-      hideSpinner();
-    }
+    const snapshot = { reportType: f.reportType, startDate: f.startDate, endDate: f.endDate, columns: f.columns };
+    await fetchReportData({ ...snapshot, filters: f.filters });
+    setGenerated(snapshot);
   };
+
+  const shown = generated && generated.reportType === f.reportType && reportData.length > 0 ? generated : null;
+  const exportArgs = shown && [reportData, shown.columns, shown.reportType, shown.startDate, shown.endDate];
 
   return (
     <>
-      <Navpath
-        levelOne="Reports Management"
-        levelTwo="Home"
-        levelThree="Reports"
-      />
-      <section className="content">
-        <div className="container-fluid">
-          <div className="card">
-            <div className="card-header">
-              <h3 className="card-title">Generate Report</h3>
-            </div>
-            <div className="card-body">
-              <ReportFilters
-                reportType={reportType}
-                setReportType={setReportType}
-                startDate={startDate}
-                setStartDate={setStartDate}
-                endDate={endDate}
-                setEndDate={setEndDate}
-                filters={filters}
-                handleFilterChange={handleFilterChange}
-                onGenerate={handleGenerateReport}
-                onResetFilters={handleResetFilters}
-                loading={loading}
-              />
+      <PageHeader title="Reports" section="Insights" />
 
-              <div className="mt-4">
-                {reportData &&
-                reportData.length > 0 &&
-                activeColumns.length > 0 ? (
-                  <>
-                    <div className="d-flex gap-2 mb-2">
-                      <button
-                        className="btn btn-success"
-                        onClick={() =>
-                          exportToExcel(
-                            reportData,
-                            columns,
-                            reportType,
-                            startDate,
-                            endDate
-                          )
-                        }
-                      >
-                        <i className="fas fa-file-excel mr-1"></i> Export Excel
-                      </button>
-                      <button
-                        className="btn btn-danger"
-                        onClick={() =>
-                          exportToPDF(
-                            reportData,
-                            columns,
-                            reportType,
-                            startDate,
-                            endDate
-                          )
-                        }
-                      >
-                        <i className="fas fa-file-pdf mr-1"></i> Export PDF
-                      </button>
-                    </div>
+      <ReportFilters {...f} onGenerate={handleGenerateReport} onResetFilters={f.handleResetFilters} loading={loading} />
 
-                    <ReportTable
-                      reportData={reportData}
-                      dataCount={dataCount}
-                      columns={activeColumns}
-                      reportType={reportType}
-                    />
-                  </>
-                ) : (
-                  <p>
-                    {loading
-                      ? "Loading report..."
-                      : "No report data to display"}
-                  </p>
-                )}
+      <section className="card dt-card-wrap" aria-labelledby="report-result-title">
+        <div className="dt-toolbar">
+          <div className="me-auto min-w-0">
+            <h2 id="report-result-title" className="fs-6 fw-semibold m-0">
+              {shown ? shown.reportType : "Report"}
+            </h2>
+            {shown && (
+              <div className="small text-body-secondary">
+                {formatDate(shown.startDate)} – {formatDate(shown.endDate)} · {dataCount.toLocaleString()}{" "}
+                {dataCount === 1 ? "record" : "records"}
               </div>
-            </div>
+            )}
           </div>
+          {shown && (
+            <>
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => exportToExcel(...exportArgs)}>
+                <LuFileSpreadsheet className="me-1" aria-hidden="true" /> Excel
+              </button>
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => exportToPDF(...exportArgs)}>
+                <LuFileText className="me-1" aria-hidden="true" /> PDF
+              </button>
+            </>
+          )}
         </div>
+
+        {loading ? (
+          <div className="placeholder-glow p-3" aria-busy="true">
+            {Array.from({ length: 5 }, (_, i) => (
+              <span key={i} className="placeholder col-12 rounded mb-2" style={{ height: 28 }} />
+            ))}
+          </div>
+        ) : shown ? (
+          <ReportTable reportData={reportData} columns={shown.columns} caption={shown.reportType} />
+        ) : (
+          <div className="dt-empty">
+            <LuChartNoAxesColumn aria-hidden="true" />
+            <strong>{generated ? "No records in this range" : "No report yet"}</strong>
+            <span>{generated ? "Try a wider date range or fewer filters." : "Choose a report and date range, then Generate report."}</span>
+          </div>
+        )}
       </section>
     </>
   );

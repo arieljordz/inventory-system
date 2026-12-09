@@ -15,7 +15,7 @@ export const useTableDensity = () => {
 };
 
 const cellAlign = (align) => (align === "end" ? "text-end" : align === "center" ? "text-center" : "");
-const cellClass = (c) => [cellAlign(c.align), c.wideOnly ? "dt-col-wide" : ""].filter(Boolean).join(" ");
+const cellClass = (c) => [cellAlign(c.align), c.wideOnly ? "dt-col-wide" : "", c.wrap ? "dt-wrap" : ""].filter(Boolean).join(" ");
 
 /** Search box, extra filters and the density switch above a table. */
 export const TableToolbar = ({ search, onSearch, placeholder = "Search…", density, onDensity, children }) => (
@@ -112,7 +112,7 @@ export const TablePagination = ({ page, pageSize, total, onPage, onPageSize, pag
 
 /**
  * columns: [{ key, header, render(row), align: "end"|"center", width,
- *   wideOnly: hide below 1200px,
+ *   wideOnly: hide below 1200px, wrap: let text wrap in scroll mode,
  *   card: "title" | "subtitle" | "badge" | "field" | false, table: false to show on cards only }]
  * mobile: "cards" (stacked cards below 768px) or "scroll" (sideways scroll,
  * first column pinned).
