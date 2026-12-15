@@ -14,7 +14,9 @@ const RowMenu = ({ label, items, disabled }) => (
     >
       <LuEllipsisVertical aria-hidden="true" />
     </Dropdown.Toggle>
-    <Dropdown.Menu popperConfig={{ strategy: "fixed" }} renderOnMount={false}>
+    {/* renderOnMount: Popper must attach before the first open, or the first
+        open shows the menu at Bootstrap's fallback spot (top-right of the screen). */}
+    <Dropdown.Menu popperConfig={{ strategy: "fixed" }} renderOnMount>
       {items.map(({ label: text, icon: Icon, onClick, danger }) => (
         <Dropdown.Item key={text} onClick={onClick} className={danger ? "text-danger" : ""}>
           {Icon && <Icon className="me-2" aria-hidden="true" />}
