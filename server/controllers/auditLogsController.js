@@ -96,8 +96,11 @@ export const getAllAuditLogs = async (req, res) => {
             localField: "user",
             foreignField: "_id",
             as: "user",
+            pipeline: [{ $project: { password: 0 } }],
           },
         },
+        // Older user audit logs stored full user documents, hash included
+        { $project: { "before.password": 0, "after.password": 0 } },
         {
           $unwind: {
             path: "$user",
