@@ -16,6 +16,13 @@ const DATE_FIELD_SAMPLE = 200;
 const DELETE_BATCH_SIZE = 1000;
 const MAX_PAGE_SIZE = 50;
 
+// Password hashes never go to the preview table (older user audit logs
+// stored full user documents in before/after)
+const PREVIEW_HIDDEN_FIELDS = {
+  users: { password: 0 },
+  auditlogs: { "before.password": 0, "after.password": 0 },
+};
+
 export const CleanupMethodEnum = Object.freeze({ DATE: "date", ID: "id" });
 
 const getDb = (db) => db || mongoose.connection.db;
@@ -163,7 +170,12 @@ export const previewCleanup = async (input, { userId, page = 1, limit = 20, db }
   // Only reads: countDocuments + find
   const [totalCount, docs] = await Promise.all([
     collection.countDocuments(filter),
-    collection.find(filter).sort(sort).skip((pageNum - 1) * pageSize).limit(pageSize).toArray(),
+    collection
+      .find(filter, { projection: PREVIEW_HIDDEN_FIELDS[criteria.collection] })
+      .sort(sort)
+      .skip((pageNum - 1) * pageSize)
+      .limit(pageSize)
+      .toArray(),
   ]);
 
   const issuedAt = Date.now();

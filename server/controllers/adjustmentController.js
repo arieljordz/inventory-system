@@ -76,7 +76,7 @@ export const getAllAdjustments = async (req, res) => {
         .skip(skip)
         .limit(limit)
         .populate("targetId", "name sku price")
-        .populate("appliedBy", "username email")
+        .populate("appliedBy", "name email")
         .lean(),
       PriceAdjustment.countDocuments(filter),
     ]);
@@ -104,7 +104,7 @@ export const getAdjustmentsByTarget = async (req, res) => {
 
     const adjustments = await PriceAdjustment.find({ targetType, targetId })
       .sort({ createdAt: -1 })
-      .populate("appliedBy", "username email")
+      .populate("appliedBy", "name email")
       .lean();
 
     res.json({ data: adjustments });

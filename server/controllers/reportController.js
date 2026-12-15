@@ -337,7 +337,15 @@ export const getPriceAdjustmentsReport = async (filters = {}) => {
         },
       },
     },
-    { $lookup: { from: "users", localField: "appliedBy", foreignField: "_id", as: "appliedBy" } },
+    {
+      $lookup: {
+        from: "users",
+        localField: "appliedBy",
+        foreignField: "_id",
+        as: "appliedBy",
+        pipeline: [{ $project: { email: 1 } }],
+      },
+    },
     { $unwind: { path: "$appliedBy", preserveNullAndEmptyArrays: true } },
   ];
 
