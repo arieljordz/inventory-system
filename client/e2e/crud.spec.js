@@ -30,6 +30,27 @@ test.describe("products", () => {
     await expect(dialog).toBeHidden();
   });
 
+  test("a product cannot be saved until a shop is picked", async ({ page }) => {
+    await mockApi(page);
+    const posts = [];
+    page.on("request", (r) => isCall("POST", "/api/products")(r) && posts.push(r));
+    await page.goto("/products");
+    await page.getByRole("button", { name: "Add product" }).click();
+    const dialog = page.getByRole("dialog");
+    const shop = dialog.getByLabel("Shop");
+    await expect(shop).toHaveValue("");
+    await dialog.getByLabel("Product name").fill("Enamel Pin");
+    await dialog.getByLabel("Price (₱)").fill("75");
+    await dialog.getByRole("button", { name: "Save product" }).click();
+    await expect(shop).toBeFocused(); // the browser points at the missing field
+
+    await shop.selectOption("S-LHANZSHOP");
+    await dialog.getByRole("button", { name: "Save product" }).click();
+    await expect(page.getByText("Product created")).toBeVisible();
+    expect(posts).toHaveLength(1);
+    expect(field(posts[0], "shopName")).toBe("S-LHANZSHOP");
+  });
+
   test("a failed save shows the error and keeps the form", async ({ page }) => {
     await mockApi(page, { overrides: [["POST", "/api/products", { status: 400, json: { message: "Product already exists" } }]] });
     await page.goto("/products");

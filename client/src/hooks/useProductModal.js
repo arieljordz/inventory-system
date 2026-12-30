@@ -9,6 +9,7 @@ const initialFormState = {
   quantity: 0,
   description: "",
   category: "",
+  shopName: "",
   unit: "pcs",
   status: StatusEnum.AVAILABLE,
   variant: "",

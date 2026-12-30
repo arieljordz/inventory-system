@@ -80,7 +80,11 @@ const ProductModal = ({ isOpen, onClose, form, setForm, onChange, onSubmit, isEd
     () => Object.entries(UnitTypeEnum).map(([key, value]) => ({ label: value, value: key })),
     []
   );
-  const shopOptions = useMemo(() => Object.values(ShopNameEnum).map((v) => ({ label: v, value: v })), []);
+  // The empty option makes the required check catch an unpicked shop
+  const shopOptions = useMemo(
+    () => [{ label: "Select a shop", value: "" }, ...Object.values(ShopNameEnum).map((v) => ({ label: v, value: v }))],
+    []
+  );
 
   const handleSubmit = (e) => {
     e.preventDefault();
