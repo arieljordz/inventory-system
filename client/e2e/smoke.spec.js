@@ -1,4 +1,4 @@
-/* global process */
+/* global process, Buffer */
 import { test, expect } from "@playwright/test";
 import { mockApi } from "./mockApi";
 

@@ -164,11 +164,19 @@ const ROUTES = [
   ["POST", "/api/users", () => ({ _id: "u9" })],
 ];
 
-export async function mockApi(page, { user = ADMIN } = {}) {
+// `overrides` answer before ROUTES: [method, url substring, { status, json }]
+export async function mockApi(page, { user = ADMIN, overrides = [] } = {}) {
+  // Keep tests offline: no Google Fonts, Google sign-in or real backend
+  await page.route(
+    (url) => url.protocol.startsWith("http") && url.hostname !== "localhost",
+    (route) => route.abort()
+  );
   // Only backend calls (path starts with /api/), not Vite's /src/api/*.js modules
   await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const req = route.request();
     const url = req.url();
+    const override = overrides.find(([m, part]) => m === req.method() && url.includes(part));
+    if (override) return route.fulfill(override[2]);
     if (url.includes("/api/auth/me")) {
       return user
         ? route.fulfill({ json: user })
