@@ -4,6 +4,7 @@ import { GoogleLogin } from "@react-oauth/google";
 import { Alert } from "react-bootstrap";
 import { useAuth } from "../../context/AuthContext";
 import { useSpinner } from "../../context/SpinnerContext";
+import InstallButton from "../../components/InstallButton";
 
 const LoginPage = () => {
   const [message, setMessage] = useState("");
@@ -89,6 +90,8 @@ const LoginPage = () => {
           <p className="small text-body-secondary mt-4 mb-0">
             New accounts need an administrator&apos;s approval before they can sign in.
           </p>
+
+          <InstallButton className="d-inline-flex mt-4" />
         </div>
       </main>
     </div>

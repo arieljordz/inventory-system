@@ -340,9 +340,60 @@ test.describe("installable app", () => {
       window.dispatchEvent(e);
     });
     await page.getByRole("button", { name: "Account menu" }).click();
-    await page.getByRole("button", { name: "Install app" }).click();
+    await page.locator(".dropdown-menu").getByRole("button", { name: "Install app" }).click();
     expect(await page.evaluate(() => window.__prompted)).toBe(true);
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(page.getByRole("button", { name: "Install app" })).toHaveCount(0);
+  });
+
+  test("Install app button shows in the top bar, except on phones", async ({ page }, info) => {
+    await mockApi(page);
+    await page.goto("/dashboard");
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+    await page.evaluate(() => {
+      const e = new Event("beforeinstallprompt", { cancelable: true });
+      e.prompt = () => { window.__prompted = true; };
+      window.dispatchEvent(e);
+    });
+    const button = page.locator(".app-topbar").getByRole("button", { name: "Install app" });
+    if (info.project.name === "phone") {
+      await expect(button).toBeHidden();
+      return;
+    }
+    await expect(button).toBeVisible();
+    if (shotDir) await page.screenshot({ path: `${shotDir}/${info.project.name}_install.png` });
+    await button.click();
+    expect(await page.evaluate(() => window.__prompted)).toBe(true);
+    await expect(button).toHaveCount(0);
+  });
+
+  test.describe("on an iPhone", () => {
+    test.use({
+      userAgent:
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+    });
+
+    test("the login page button explains how to install", async ({ page }, info) => {
+      await mockApi(page, { user: null });
+      await page.goto("/");
+      const button = page.getByRole("button", { name: "Install app" });
+      await expect(button).toBeVisible();
+      if (shotDir) await page.screenshot({ path: `${shotDir}/${info.project.name}_login_install.png` });
+      await button.click();
+      const dialog = page.getByRole("dialog", { name: "Install the app" });
+      await expect(dialog.getByText("Add to Home Screen")).toBeVisible();
+      await dialog.getByText("Close", { exact: true }).click();
+      await expect(dialog).toBeHidden();
+    });
+
+    test("the button is hidden once the app is installed", async ({ page }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(window.navigator, "standalone", { value: true });
+      });
+      await mockApi(page, { user: null });
+      await page.goto("/");
+      await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Install app" })).toHaveCount(0);
+    });
   });
 });

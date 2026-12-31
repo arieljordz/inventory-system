@@ -9,7 +9,7 @@ const notify = () => listeners.forEach((fn) => fn(deferred));
 
 if (typeof window !== "undefined") {
   window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault(); // we show our own "Install app" item instead
+    e.preventDefault(); // we show our own "Install app" buttons instead
     deferred = e;
     notify();
   });
@@ -19,24 +19,58 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** { canInstall, install() } — install() resolves to true when accepted */
+const isInstalled = () =>
+  window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+
+// Browsers that can install the app but never fire `beforeinstallprompt`:
+// the user has to do it from the browser's own menu. Null for all others.
+const getManualSteps = () => {
+  const { userAgent: ua, maxTouchPoints } = window.navigator;
+  // iPads identify themselves as Macs, but Macs have no touch screen
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)) {
+    return ["Tap the browser's Share button.", "Choose “Add to Home Screen”.", "Tap “Add”."];
+  }
+  if (/Android/.test(ua) && /Firefox/.test(ua)) {
+    return ["Open the browser menu (⋮).", "Choose “Install” or “Add to Home screen”.", "Confirm to add the app."];
+  }
+  // Safari on Mac can install web apps from version 17
+  const safari = /Macintosh/.test(ua) && ua.match(/Version\/(\d+).*Safari/);
+  if (safari && Number(safari[1]) >= 17) {
+    return ["Open the File menu in Safari.", "Choose “Add to Dock”.", "Click “Add”."];
+  }
+  return null;
+};
+
+/**
+ * { canInstall, install(), helpSteps, closeHelp() }
+ * install() opens the browser's install prompt, or sets helpSteps (for
+ * InstallHelpModal) where the browser has no prompt to open.
+ */
 export const useInstallPrompt = () => {
   const [prompt, setPrompt] = useState(deferred);
+  const [helpSteps, setHelpSteps] = useState(null);
 
   useEffect(() => {
+    setPrompt(deferred); // may have arrived between render and this effect
     listeners.add(setPrompt);
     return () => listeners.delete(setPrompt);
   }, []);
 
   const install = async () => {
-    if (!deferred) return false;
+    if (!deferred) {
+      setHelpSteps(getManualSteps());
+      return;
+    }
     const event = deferred;
     deferred = null; // a prompt can only be shown once
     notify();
-    event.prompt();
-    const { outcome } = await event.userChoice;
-    return outcome === "accepted";
+    await event.prompt();
   };
 
-  return { canInstall: !!prompt, install };
+  return {
+    canInstall: !isInstalled() && (!!prompt || !!getManualSteps()),
+    install,
+    helpSteps,
+    closeHelp: () => setHelpSteps(null),
+  };
 };

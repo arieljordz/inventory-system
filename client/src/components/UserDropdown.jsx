@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { useConfirm } from "./ConfirmDialog";
 import ProfileModal from "./ProfileModal";
+import InstallHelpModal from "./InstallHelpModal";
 import { UserRoleEnum } from "../enums/enums";
 import { useInstallPrompt } from "../hooks/useInstallPrompt";
 
@@ -25,7 +26,7 @@ const UserDropdown = () => {
   const isAdmin = user?.role === UserRoleEnum.ADMIN;
   const [showProfile, setShowProfile] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
-  const { canInstall, install } = useInstallPrompt();
+  const { canInstall, install, helpSteps, closeHelp } = useInstallPrompt();
 
   const handleLogout = async () => {
     const ok = await confirm({
@@ -87,6 +88,7 @@ const UserDropdown = () => {
         </Dropdown.Menu>
       </Dropdown>
 
+      <InstallHelpModal steps={helpSteps} onClose={closeHelp} />
       {showProfile && <ProfileModal user={user} show={showProfile} onClose={() => setShowProfile(false)} />}
     </>
   );
