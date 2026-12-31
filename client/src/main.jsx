@@ -7,9 +7,11 @@ import { SpinnerProvider } from "./context/SpinnerContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import "./hooks/useInstallPrompt"; // catch the install offer before anything renders
 import { ConfirmProvider } from "./components/ConfirmDialog.jsx";
+import ServerNotice from "./components/ServerNotice.jsx";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
+    <ServerNotice />
     <AuthProvider>
       <ThemeProvider>
         <SpinnerProvider>

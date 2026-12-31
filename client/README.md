@@ -21,6 +21,7 @@ Tests use the installed Microsoft Edge. To use Chromium instead, run `npx playwr
 
 - `smoke.spec.js`: every page renders, plus the main flows
 - `auth.spec.js`: sign-in, sign-out and expired sessions
+- `wakeup.spec.js`: the "server is waking up" message and automatic retries
 - `crud.spec.js`: creating, editing, deleting, searching and save errors
 
 ## Expanding the ESLint configuration

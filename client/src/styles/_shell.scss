@@ -5,6 +5,18 @@
   min-height: 100vh;
 }
 
+// "Server is waking up" bar: in the page flow, above everything else
+.server-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.625rem 1rem;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+
 // ---- Sidebar ----
 .app-sidebar {
   position: sticky;
